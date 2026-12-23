@@ -1,0 +1,316 @@
+#![dialect(Rust)]
+
+use crate::{croisements, maillage, mesh::Mesh};
+use maillage::Point;
+use std::collections::BTreeMap;
+
+const PLI_VIF: f64 = 10.;
+
+struct Polygone {
+    coins: Vec<(usize,f64)>,
+}
+
+fn cle(a: usize, b: usize) -> (usize,usize) { (a.min(b),a.max(b)) }
+
+fn groupe(mesh: &Mesh, flags: &[u8], pli: impl Fn(usize) -> f64, opposes: &[Option<usize>], vus: &mut [bool], debut: usize) -> Result<Polygone,String> {
+    let mut pile = vec![debut];
+    vus[debut] = true;
+    let mut contour = BTreeMap::new();
+    let mut premier = usize::MAX;
+    let mut triangles = 0;
+    let mut diagonales = 0;
+    while let Some(i) = pile.pop() {
+        triangles += 1;
+        if triangles>62 { return Err("polygone limité à 64 sommets".into()); }
+        for k in 0..3 {
+            let c = 3*i+k;
+            match flags[c] {
+                3 => {
+                    let voisin = opposes[c].ok_or("diagonale de polygone sur un bord")?/3;
+                    diagonales += 1;
+                    if !vus[voisin] { vus[voisin] = true; pile.push(voisin); }
+                }
+                2 => return Err("mélange des diagonales 2 et 3".into()),
+                _ => {
+                    premier = premier.min(c);
+                    if contour.insert(mesh.faces[i][k],c).is_some() {
+                        return Err("contour sans sommets distincts".into());
+                    }
+                }
+            }
+        }
+    }
+    let n = contour.len();
+    if !(4..=64).contains(&n) || triangles!=n-2 || diagonales!=2*(n-3) {
+        return Err("triangulation de polygone invalide".into());
+    }
+    let depart = mesh.faces[premier/3][premier%3];
+    let mut s = depart;
+    let mut coins = Vec::with_capacity(n);
+    for _ in 0..n {
+        let c = contour.remove(&s).ok_or("contour de polygone disjoint")?;
+        coins.push((s,pli(c)));
+        s = mesh.faces[c/3][(c%3+1)%3];
+    }
+    if s!=depart { return Err("contour de polygone ouvert".into()); }
+    Ok(Polygone { coins })
+}
+
+fn polygones(mesh: &Mesh, drapeaux: &[u8], poids: Option<&[f64]>) -> Result<(Vec<Polygone>,usize),String> {
+    let pli = |c: usize| match poids {
+        Some(p) => p[c]*p[c]*PLI_VIF,
+        None if drapeaux[c]==1 => PLI_VIF,
+        None => 0.,
+    };
+    let mut rencontres = BTreeMap::new();
+    let mut opposes = vec![None;drapeaux.len()];
+    for (i,t) in mesh.faces.iter().enumerate() {
+        for k in 0..3 {
+            let c = 3*i+k;
+            let arete = cle(t[k],t[(k+1)%3]);
+            if let Some(&o) = rencontres.get(&arete) {
+                if drapeaux[c]!=drapeaux[o] { return Err("drapeaux non réciproques".into()); }
+                if poids.is_some_and(|p| p[c]!=p[o]) { return Err("poids non réciproques".into()); }
+                opposes[c] = Some(o);
+                opposes[o] = Some(c);
+            } else {
+                rencontres.insert(arete,c);
+            }
+        }
+    }
+    let mut faces = Vec::new();
+    let mut vus = vec![false;mesh.faces.len()];
+    let mut aretes = rencontres.len();
+    for (i,&t) in mesh.faces.iter().enumerate() {
+        let flags = &drapeaux[3*i..3*i+3];
+        if vus[i] { continue; }
+        if flags.contains(&3) {
+            let face = groupe(mesh,drapeaux,pli,&opposes,&mut vus,i)?;
+            aretes -= face.coins.len()-3;
+            faces.push(face);
+            continue;
+        }
+        let mut diagonales = (0..3).filter(|&k| flags[k]==2);
+        if let Some(d) = diagonales.next() {
+            if diagonales.next().is_some() { return Err("plusieurs diagonales sur un triangle".into()); }
+            let o = opposes[3*i+d].ok_or("diagonale sur un bord")?;
+            if o/3<i { continue; }
+            let autre = mesh.faces[o/3];
+            let j = o%3;
+            if t[(d+2)%3]==autre[(j+2)%3] { return Err("quatre sommets distincts requis".into()); }
+            let coins = [3*i+(d+1)%3,3*i+(d+2)%3,o/3*3+(j+1)%3,o/3*3+(j+2)%3];
+            faces.push(Polygone {
+                coins: coins.iter().map(|&c| (mesh.faces[c/3][c%3],pli(c))).collect(),
+            });
+            aretes -= 1;
+        } else {
+            faces.push(Polygone {
+                coins: (0..3).map(|k| (t[k],pli(3*i+k))).collect(),
+            });
+        }
+    }
+    Ok((faces,aretes))
+}
+
+fn budget(mut v: usize, mut e: usize, mut f: usize, mut coins: usize, niveaux: usize) -> Result<(),String> {
+    for _ in 0..niveaux {
+        v += e+f;
+        e = 2*e+coins;
+        f = coins;
+        if v>300_000 || 2*f>200_000 { return Err("budget de subdivision dépassé".into()); }
+        coins = 4*f;
+    }
+    Ok(())
+}
+
+struct Arete {
+    bouts: [usize;2],
+    face: usize,
+    voisine: Option<usize>,
+    pli: f64,
+}
+
+#[derive(Default,Clone)]
+struct Plis {
+    delta: Point,
+    nombre: usize,
+}
+
+#[derive(Default,Clone)]
+struct Voisinage {
+    delta: Point,
+    plis: Plis,
+    plis_enfant: Plis,
+    somme_transition: f64,
+    valence: usize,
+    pli_min: f64,
+}
+
+impl Plis {
+    fn regle(&self, sommet: f64) -> usize {
+        if sommet>0. { 3 } else { self.nombre.clamp(1,3) }
+    }
+}
+
+fn force_enfant(pli: f64) -> f64 {
+    if pli>=PLI_VIF { PLI_VIF } else { (pli-1.).max(0.) }
+}
+
+impl Voisinage {
+    fn deplacement(&self, regle: usize, plis: &Plis, axe: usize) -> f64 {
+        let n = self.valence as f64;
+        match regle {
+            // Forme centrée de (F + 2R + (n-3)P)/n.
+            1 => self.delta[axe]/(n*n),
+            2 => plis.delta[axe]/8.,
+            _ => 0.,
+        }
+    }
+}
+
+fn raffiner(points: &[Point], faces: &[Polygone], sommets: &mut [f64], cage: bool) -> (Vec<Point>,Vec<Polygone>) {
+    let mut indices = BTreeMap::new();
+    let mut aretes: Vec<Arete> = Vec::new();
+    let mut par_face = Vec::with_capacity(faces.iter().map(|f| f.coins.len()).sum());
+    let mut centres = Vec::with_capacity(faces.len());
+    let mut voisins = vec![Voisinage::default();points.len()];
+    for (i,face) in faces.iter().enumerate() {
+        let coins = &face.coins;
+        let centre = [0,1,2].map(|axe| coins.iter().map(|&(s,_)| points[s][axe]).sum::<f64>()/coins.len() as f64);
+        centres.push(centre);
+        for (k,&(s,pli)) in coins.iter().enumerate() {
+            let t = coins[(k+1)%coins.len()].0;
+            let id = *indices.entry(cle(s,t)).or_insert(aretes.len());
+            if id==aretes.len() {
+                aretes.push(Arete { bouts:[s,t], face:i, voisine:None, pli });
+            } else {
+                aretes[id].voisine = Some(i);
+            }
+            par_face.push(id);
+            for a in 0..3 { voisins[s].delta[a] += centre[a]-points[s][a]; }
+        }
+    }
+    let base_aretes = points.len();
+    let base_centres = base_aretes+aretes.len();
+    let mut sortie = Vec::with_capacity(base_centres+centres.len());
+    sortie.resize(base_aretes,[0.;3]);
+    for arete in &mut aretes {
+        let [s,t] = arete.bouts;
+        let pli = if arete.voisine.is_none() { PLI_VIF } else { arete.pli };
+        let enfant = force_enfant(pli);
+        let milieu = [0,1,2].map(|a| (points[s][a]+points[t][a])*0.5);
+        let p = match arete.voisine {
+            Some(j) if pli<1. => [0,1,2].map(|a| {
+                let lisse = (points[s][a]+points[t][a]+centres[arete.face][a]+centres[j][a])*0.25;
+                if pli==0. { lisse } else { (1.-pli)*lisse+pli*milieu[a] }
+            }),
+            _ => milieu,
+        };
+        sortie.push(p);
+        for (u,v) in [(s,t),(t,s)] {
+            let voisin = &mut voisins[u];
+            if cage {
+                voisin.pli_min = if voisin.valence==0 { arete.pli } else { voisin.pli_min.min(arete.pli) };
+            }
+            voisin.valence += 1;
+            voisin.plis.nombre += usize::from(pli>0.);
+            voisin.plis_enfant.nombre += usize::from(enfant>0.);
+            if enfant==0. { voisin.somme_transition += pli; }
+            for a in 0..3 {
+                let delta = points[v][a]-points[u][a];
+                voisin.delta[a] += delta;
+                if pli>0. { voisin.plis.delta[a] += delta; }
+                if enfant>0. { voisin.plis_enfant.delta[a] += delta; }
+            }
+        }
+        arete.pli = enfant;
+    }
+    for (s,voisin) in voisins.iter().enumerate() {
+        let mut sommet = 0.;
+        let mut sommet_enfant = 0.;
+        if let Some(force) = sommets.get_mut(s) {
+            // Blender additionne le plus faible des deux plis de la cage à valence deux.
+            sommet = *force + if cage && voisin.valence==2 { voisin.pli_min } else { 0. };
+            sommet_enfant = force_enfant(sommet);
+            *force = sommet_enfant;
+        }
+        let parent = voisin.plis.regle(sommet);
+        let enfant = voisin.plis_enfant.regle(sommet_enfant);
+        if parent==enfant {
+            sortie[s] = [0,1,2].map(|a| points[s][a]+voisin.deplacement(parent,&voisin.plis,a));
+        } else {
+            // Seuls les plis qui disparaissent contribuent au poids du masque parent.
+            let perd_sommet = sommet>0. && sommet_enfant==0.;
+            let nombre = voisin.plis.nombre-voisin.plis_enfant.nombre + usize::from(perd_sommet);
+            let somme = voisin.somme_transition + if perd_sommet { sommet } else { 0. };
+            let poids = somme/nombre as f64;
+            sortie[s] = [0,1,2].map(|a| points[s][a]
+                + (poids*voisin.deplacement(parent,&voisin.plis,a)
+                + (1.-poids)*voisin.deplacement(enfant,&voisin.plis_enfant,a)));
+        }
+    }
+    sortie.extend(centres);
+    let mut enfants = Vec::with_capacity(par_face.len());
+    let mut restant = par_face.as_slice();
+    for (i,face) in faces.iter().enumerate() {
+        let (ids,suite) = restant.split_at(face.coins.len());
+        restant = suite;
+        for k in 0..face.coins.len() {
+            let prev = (k+face.coins.len()-1)%face.coins.len();
+            enfants.push(Polygone {
+                coins: vec![(face.coins[k].0,aretes[ids[k]].pli),(base_aretes+ids[k],0.),
+                            (base_centres+i,0.),(base_aretes+ids[prev],aretes[ids[prev]].pli)],
+            });
+        }
+    }
+    (sortie,enfants)
+}
+
+pub fn subdiviser(a: &Mesh, drapeaux: &[u8], niveaux: usize) -> Result<Mesh,String> {
+    subdiviser_impl(a,drapeaux,niveaux,None,None)
+}
+
+/// Un poids par côté de triangle, dans le même ordre que les drapeaux.
+pub fn subdiviser_pondere(a: &Mesh, drapeaux: &[u8], niveaux: usize, poids: &[f64]) -> Result<Mesh,String> {
+    subdiviser_impl(a,drapeaux,niveaux,Some(poids),None)
+}
+
+/// Un poids par sommet de la cage, et éventuellement un poids par côté de triangle.
+pub fn subdiviser_plis(a: &Mesh, drapeaux: &[u8], niveaux: usize, poids: Option<&[f64]>, sommets: &[f64]) -> Result<Mesh,String> {
+    subdiviser_impl(a,drapeaux,niveaux,poids,Some(sommets))
+}
+
+fn subdiviser_impl(a: &Mesh, drapeaux: &[u8], niveaux: usize, poids: Option<&[f64]>, sommets: Option<&[f64]>) -> Result<Mesh,String> {
+    if !(1..=3).contains(&niveaux) { return Err("niveau de subdivision attendu de 1 à 3".into()); }
+    if a.faces.len()>200_000 || a.vertices.len()>300_000 { return Err("budget du maillage dépassé".into()); }
+    if drapeaux.len()!=a.faces.len()*3 || drapeaux.iter().any(|&v| v>3) {
+        return Err("drapeaux d’arêtes invalides".into());
+    }
+    if let Some(p) = poids {
+        if p.len()!=drapeaux.len() { return Err("longueur des poids d’arêtes invalide".into()); }
+        if p.iter().zip(drapeaux).any(|(&c,&d)| !(0.0..=1.0).contains(&c) || (c!=0. && d!=1)) {
+            return Err("poids d’arêtes invalides".into());
+        }
+    }
+    if let Some(p) = sommets {
+        if p.len()!=a.vertices.len() { return Err("longueur des poids de sommets invalide".into()); }
+        if p.iter().any(|c| !(0.0..=1.0).contains(c)) { return Err("poids de sommets invalides".into()); }
+    }
+    maillage::verifier(a,false)?;
+    let (mut faces,e) = polygones(a,drapeaux,poids)?;
+    budget(a.vertices.len(),e,faces.len(),faces.iter().map(|f| f.coins.len()).sum(),niveaux)?;
+    croisements::verifier(a)?;
+    let mut forces: Vec<_> = sommets.unwrap_or_default().iter().map(|p| p*p*PLI_VIF).collect();
+    let (mut points,enfants) = raffiner(&a.vertices,&faces,&mut forces,sommets.is_some());
+    faces = enfants;
+    for _ in 1..niveaux { (points,faces) = raffiner(&points,&faces,&mut forces,false); }
+    let mut triangles = Vec::with_capacity(2*faces.len());
+    for f in faces {
+        let [p,q,r,s] = [0,1,2,3].map(|k| f.coins[k].0);
+        triangles.extend([[p,q,r],[p,r,s]]);
+    }
+    let resultat = Mesh { vertices:points, faces:triangles };
+    maillage::verifier(&resultat,false)?;
+    croisements::verifier(&resultat)?;
+    Ok(resultat)
+}

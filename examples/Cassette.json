@@ -1,0 +1,19 @@
+{
+  "action":"construire",
+  "etapes":[
+    {"action":"fabriquer","nom":"Carter brut","recette":"@ extrude 8 -30 -19 30 -19 34 -15 34 15 30 19 7 19 7 12 -7 12 -7 19 -30 19 -34 15 -34 -15"},
+    {"action":"regler","objet":1,"rgb":[35,99,112],"metal":0.58,"rough":0.32},
+    {"action":"supprimerFaces","objet":1,"faces":[24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43]},
+    {"action":"inverser","objet":1,"faces":[3,9]},
+    {"action":"reparer","objet":1,"nom":"Cassette","maxCotes":12,"diametreMaxMm":76,"erreurPlanMm":0},
+    {"action":"fabriquer","nom":"Vis","recette":"@ tour 24 0 8 2.2 8 2.2 8.45 1.8 8.85 1.1 8.85 1.1 8.3 0 8.3\n! deplacer -28 -13 0\n! ligne 2 56 0 0\n! ligne 2 0 26 0"},
+    {"action":"regler","objet":3,"rgb":[202,212,217],"metal":0.87,"rough":0.25},
+    {"action":"fabriquer","nom":"Dissipateur","recette":"@ extrude 2.4 -0.75 -12 0.75 -12 0.75 5 0.3 5.45 -0.3 5.45 -0.75 5\n! deplacer -20 0 8\n! ligne 11 2.5 0 0"},
+    {"action":"regler","objet":4,"rgb":[235,127,63],"metal":0.71,"rough":0.33},
+    {"action":"fabriquer","nom":"Bague","recette":"@ tour 48 6 8 9 8 9 9 8.5 9.5 6.5 9.5 6 9 6 8\n! deplacer 18 -2 0"},
+    {"action":"regler","objet":5,"rgb":[216,228,234],"metal":0.83,"rough":0.23},
+    {"action":"fabriquer","nom":"Hublot","recette":"@ tour 48 0 8 5.9 8 5.9 8.8 5.5 9.2 3 9.7 0 9.8\n! deplacer 18 -2 0"},
+    {"action":"regler","objet":6,"rgb":[10,45,57],"metal":0.27,"rough":0.11},
+    {"action":"plateau","plateau":{"camera":{"nom":"Ensemble","position":[62,-113,110],"cible":[0,0,4],"focale":61,"capteur":36,"roulis":-6}}}
+  ]
+}

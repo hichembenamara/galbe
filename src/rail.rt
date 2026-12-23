@@ -1,0 +1,229 @@
+#![dialect(Rust)]
+
+use std::array::from_fn;
+
+type Point = [f64;3];
+
+fn dot(a: Point, b: Point) -> f64 { a[0]*b[0]+a[1]*b[1]+a[2]*b[2] }
+fn norme([x,y,z]: Point) -> f64 { x.hypot(y).hypot(z) }
+fn cross(a: Point, b: Point) -> Point {
+    [a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]
+}
+
+fn unite(p: Point) -> Result<Point,String> {
+    let echelle = p.iter().fold(0.0_f64,|m,x| m.max(x.abs()));
+    if echelle==0. { return Err("tangente ou direction nulle".into()); }
+    let v = p.map(|x| x/echelle);
+    let n = dot(v,v).sqrt();
+    Ok(v.map(|x| x/n))
+}
+
+struct Cubique {
+    p: [Point;4],
+    d: [Point;3],
+}
+
+impl Cubique {
+    fn position(&self,t: f64) -> Point {
+        let [a,b,c,d] = self.p;
+        let s = 1.-t;
+        from_fn(|k| (s*s*s*a[k]+3.*s*t*(s*b[k]+t*c[k])+t*t*t*d[k])
+            .clamp(-1e6,1e6))
+    }
+
+    fn derivee(&self,t: f64) -> Point {
+        let [a,b,c] = self.d;
+        let s = 1.-t;
+        from_fn(|k| s*s*a[k]+2.*s*t*b[k]+t*t*c[k])
+    }
+
+    fn tangente(&self,t: f64) -> Result<Point,String> {
+        let d = if t==0. {
+            self.d.iter().find(|p| **p!=[0.;3]).copied()
+        } else if t==1. {
+            self.d.iter().rev().find(|p| **p!=[0.;3]).copied()
+        } else {
+            Some(self.derivee(t))
+        };
+        unite(d.ok_or("segment de longueur nulle")?)
+    }
+
+    fn longueur(&self,a: f64,b: f64) -> f64 {
+        // Quadrature de Gauss-Legendre à cinq points sur la vitesse, même sur une droite non uniforme.
+        const GAUSS: [(f64,f64);5] = [
+            (0.046910077030668,0.118463442528095), (0.23076534494715845,0.23931433524968324),
+            (0.5,0.28444444444444444), (0.7692346550528415,0.23931433524968324),
+            (0.953089922969332,0.118463442528095),
+        ];
+        3.*(b-a)*GAUSS.iter().map(|&(t,w)| w*norme(self.derivee(a+(b-a)*t))).sum::<f64>()
+    }
+
+    fn verifier_tangentes(&self) -> Result<(),String> {
+        // Une tangente nulle annule chaque composante de la dérivée de Bézier.
+        // r=t/(1-t), puis son inverse sur la seconde moitié, évitent la perte de précision aux bouts.
+        let k = (0..3).max_by(|&i,&j| {
+            let maximum = |k: usize| self.d.iter().fold(0.0_f64,|m,v| m.max(v[k].abs()));
+            maximum(i).total_cmp(&maximum(j))
+        }).unwrap();
+        let [u,v,w] = self.d;
+        let echelle = u[k].abs().max(v[k].abs()).max(w[k].abs());
+        if echelle==0. { return Err("segment de longueur nulle".into()); }
+        for (premier,dernier) in [(u,w),(w,u)] {
+            let (a,b,c) = (dernier[k]/echelle,v[k]/echelle,premier[k]/echelle);
+            let disc = b*b-a*c;
+            if disc < -16.*f64::EPSILON*(b*b+(a*c).abs()) { continue; }
+            let q = -b-disc.max(0.).sqrt().copysign(b);
+            for r in [q/a,c/q] {
+                if r>0. && r<=1. {
+                    let derivee = from_fn(|i| premier[i]+r*(2.*v[i]+r*dernier[i]));
+                    let amplitude = norme(premier)+r*(2.*norme(v)+r*norme(dernier));
+                    if norme(derivee)<=64.*f64::EPSILON*amplitude {
+                        return Err("tangente nulle à l’intérieur du segment".into());
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+fn axe_initial(mut axe: Point,z: Point) -> Result<Point,String> {
+    if axe==[0.;3] {
+        let k = (0..3).min_by(|&i,&j| z[i].abs().total_cmp(&z[j].abs())).unwrap();
+        axe[k]=1.;
+    }
+    let y = cross(z,unite(axe)?);
+    if norme(y)<=32.*f64::EPSILON { return Err("axe initial parallèle à la tangente".into()); }
+    unite(cross(y,z))
+}
+
+fn transporter(x: Point,avant: Point,apres: Point) -> Result<Point,String> {
+    // Rotation la plus courte entre deux tangentes voisines, appliquée à x orthogonal à avant.
+    let facteur = dot(x,apres)/(1.+dot(avant,apres));
+    let tourne = from_fn(|i| x[i]-facteur*(avant[i]+apres[i]));
+    unite(cross(cross(apres,tourne),apres))
+}
+
+struct Intervalle {
+    segment: usize,
+    a: f64,
+    b: f64,
+    longueur_fin: f64,
+    x: Point,
+    z: Point,
+}
+
+struct Table {
+    cases: Vec<Intervalle>,
+    longueur: f64,
+    x: Point,
+    z: Point,
+}
+
+impl Table {
+    fn decouper(&mut self,c: &Cubique,segment: usize,a: f64,b: f64,
+                d: [Point;3],profondeur: u8) -> Result<(),String> {
+        let m = (a+b)*0.5;
+        let z_fin = c.tangente(b)?;
+        let gauche = c.longueur(a,m);
+        let droite = c.longueur(m,b);
+        let longueur = gauche+droite;
+        // La dérivée reste dans le cône convexe de ses trois vecteurs de contrôle.
+        let regulier = d.iter().filter(|v| **v!=[0.;3]).all(|&v|
+            unite(v).is_ok_and(|direction| dot(self.z,direction)>=0.99995));
+        if !regulier || (longueur-c.longueur(a,b)).abs()>1e-12*longueur {
+            if profondeur>=48 { return Err("courbure du rail trop localisée".into()); }
+            let g: Point = from_fn(|i| (d[0][i]+d[1][i])*0.5);
+            let h: Point = from_fn(|i| (d[1][i]+d[2][i])*0.5);
+            let milieu = from_fn(|i| (g[i]+h[i])*0.5);
+            self.decouper(c,segment,a,m,[d[0],g,milieu],profondeur+1)?;
+            return self.decouper(c,segment,m,b,[milieu,h,d[2]],profondeur+1);
+        }
+        if self.cases.len()>=131072 { return Err("budget de subdivision du rail dépassé".into()); }
+        self.longueur += longueur;
+        self.cases.push(Intervalle { segment,a,b,longueur_fin:self.longueur,x:self.x,z:self.z });
+        self.x = transporter(self.x,self.z,z_fin)?;
+        self.z = z_fin;
+        Ok(())
+    }
+}
+
+pub(crate) struct Rail {
+    cubiques: Vec<Cubique>,
+    table: Table,
+    torsion: f64,
+    debut: f64,
+    fin: f64,
+}
+
+impl Rail {
+    pub(crate) fn nouveau(points: &[Point],axe: Point,torsion: f64,debut: f64,fin: f64)
+        -> Result<Self,String>
+    {
+        if !(4..=193).contains(&points.len()) || (points.len()-1)%3!=0
+            || !points.iter().flatten().chain(&axe).all(|x| x.abs()<=1e6)
+            || !(torsion.abs()<=36000. && 0.<=debut && debut<fin && fin<=1.) {
+            return Err("points, axe, torsion ou intervalle invalides".into());
+        }
+        if points.first()==points.last() { return Err("un rail ouvert est requis".into()); }
+        let cubiques: Vec<_> = points.windows(4).step_by(3).map(|p| Cubique {
+            p: [p[0],p[1],p[2],p[3]],
+            d: from_fn(|i| from_fn(|k| p[i+1][k]-p[i][k])),
+        }).collect();
+        let z = cubiques[0].tangente(0.)?;
+        let mut table = Table { cases: Vec::new(),longueur:0.,x:axe_initial(axe,z)?,z };
+        for (segment,c) in cubiques.iter().enumerate() {
+            c.verifier_tangentes()?;
+            let initiale = c.tangente(0.)?;
+            if norme(from_fn(|k| initiale[k]-table.z[k]))>1e-8 {
+                return Err("raccord de Bézier sans tangente continue".into());
+            }
+            table.x = transporter(table.x,table.z,initiale)?;
+            table.z = initiale;
+            let avant = table.longueur;
+            table.decouper(c,segment,0.,1.,c.d,0)?;
+            if table.longueur<=avant { return Err("longueur du segment dégénérée".into()); }
+        }
+        Ok(Self {cubiques,table,torsion,debut,fin})
+    }
+
+    pub(crate) fn longueur(&self) -> f64 { self.table.longueur }
+
+    pub(crate) fn repere(&self,u: f64) -> Result<[f64;12],String> {
+        let table = &self.table;
+        let f = if u==1. { self.fin } else { self.debut+(self.fin-self.debut)*u };
+        let cible = f*table.longueur;
+        let j = if f==1. { table.cases.len()-1 } else {
+            table.cases.partition_point(|p| p.longueur_fin<cible)
+        };
+        let pas = &table.cases[j];
+        let c = &self.cubiques[pas.segment];
+        let avant = if j==0 { 0. } else { table.cases[j-1].longueur_fin };
+        let t = if f==1. { pas.b } else if cible==avant { pas.a } else if cible==pas.longueur_fin { pas.b } else {
+            let (mut a,mut b) = (pas.a,pas.b);
+            for _ in 0..48 {
+                let m = (a+b)*0.5;
+                if c.longueur(pas.a,m)<cible-avant { a=m; } else { b=m; }
+            }
+            (a+b)*0.5
+        };
+        let [px,py,pz] = c.position(t);
+        let z = c.tangente(t)?;
+        let x = transporter(pas.x,pas.z,z)?;
+        let y = cross(z,x);
+        let (sin,cos) = (f*self.torsion).to_radians().sin_cos();
+        let x = from_fn(|k| cos*x[k]+sin*y[k]);
+        let [yx,yy,yz] = cross(z,x);
+        Ok([px,py,pz,x[0],x[1],x[2],yx,yy,yz,z[0],z[1],z[2]])
+    }
+}
+
+pub fn echantillonner(points: &[Point],nombre: usize,axe: Point,torsion: f64,debut: f64,fin: f64)
+    -> Result<(Vec<[f64;12]>,f64),String>
+{
+    if !(2..=4097).contains(&nombre) { return Err("nombre de repères invalide".into()); }
+    let rail = Rail::nouveau(points,axe,torsion,debut,fin)?;
+    let reperes = (0..nombre).map(|i| rail.repere(i as f64/(nombre-1) as f64))
+        .collect::<Result<_,_>>()?;
+    Ok((reperes,rail.longueur()))
+}

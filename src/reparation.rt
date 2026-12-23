@@ -1,0 +1,147 @@
+#![dialect(Rust)]
+
+use crate::{croisements, maillage, profil};
+use crate::maillage::{dot, normal, sub, Point};
+use crate::mesh::Mesh;
+
+const ABSENT: usize = usize::MAX;
+
+// Une arête impose la parité relative des retournements des deux triangles.
+fn orienter_faces(original: &Mesh, copie: &mut Mesh) -> Result<Vec<usize>, String> {
+    let mut aretes = Vec::with_capacity(3*original.faces.len());
+    for (i,f) in original.faces.iter().enumerate() {
+        for k in 0..3 {
+            let (a,b) = (f[k],f[(k+1)%3]);
+            aretes.push((a.min(b),a.max(b),3*i+k,a<b));
+        }
+    }
+    aretes.sort_unstable();
+    let mut voisins = vec![[ABSENT;3];original.faces.len()];
+    for groupe in aretes.chunk_by(|a,b| a.0==b.0 && a.1==b.1) {
+        match groupe {
+            [_] => (),
+            [a,b] => {
+                let parite = usize::from(a.3==b.3);
+                voisins[a.2/3][a.2%3] = 2*(b.2/3)+parite;
+                voisins[b.2/3][b.2%3] = 2*(a.2/3)+parite;
+            }
+            _ => return Err("arête incidente à plus de deux triangles".into()),
+        }
+    }
+    drop(aretes);
+    let mut sens = vec![None;voisins.len()];
+    let mut pile = Vec::new();
+    for i in 0..voisins.len() {
+        if sens[i].is_some() { continue; }
+        sens[i] = Some(false);
+        pile.push((i,false));
+        while let Some((face,retourner)) = pile.pop() {
+            for lien in voisins[face] {
+                if lien==ABSENT { continue; }
+                let j = lien/2;
+                let attendu = retourner ^ (lien%2==1);
+                match sens[j] {
+                    None => { sens[j] = Some(attendu); pile.push((j,attendu)); }
+                    Some(s) if s!=attendu => return Err("surface non orientable".into()),
+                    _ => (),
+                }
+            }
+        }
+    }
+    let mut suivant = vec![ABSENT;copie.vertices.len()];
+    for (i,&f) in original.faces.iter().enumerate() {
+        let retourner = sens[i]==Some(true);
+        if retourner { copie.faces[i].swap(1,2); }
+        for k in 0..3 {
+            if voisins[i][k]!=ABSENT { continue; }
+            // Le futur bouchon doit parcourir le bord dans le sens opposé à la surface.
+            let (a,b) = (f[k],f[(k+1)%3]);
+            let (de,vers) = if retourner { (a,b) } else { (b,a) };
+            if suivant[de]!=ABSENT { return Err("bord ramifié".into()); }
+            suivant[de] = vers;
+        }
+    }
+    Ok(suivant)
+}
+
+fn boucher(mesh: &mut Mesh, mut cycle: Vec<usize>, diametre: f64, ecart: f64) -> Result<(),String> {
+    let n = cycle.len();
+    let p: Vec<Point> = cycle.iter().map(|&v| mesh.vertices[v]).collect();
+    let mut centre = [0.;3];
+    let mut newell = [0.;3];
+    for (i,&a) in p.iter().enumerate() {
+        for &b in &p[..i] {
+            let d = sub(a,b);
+            if dot(d,d).sqrt()>diametre { return Err("diamètre du trou hors limite".into()); }
+        }
+        let relatif = sub(a,p[0]);
+        let terme = normal(p[0],a,p[(i+1)%n]);
+        for k in 0..3 {
+            centre[k] += relatif[k];
+            newell[k] += terme[k];
+        }
+    }
+    let axe = (0..3).max_by(|&i,&j| newell[i].abs().total_cmp(&newell[j].abs())).unwrap();
+    let echelle = newell[axe].abs();
+    if echelle==0. { return Err("normale de Newell nulle".into()); }
+    let normale = newell.map(|x| x/echelle);
+    let centre = centre.map(|x| x/n as f64);
+    let tolerance = ecart*dot(normale,normale).sqrt();
+    if ecart==0. || p.iter().any(|&a| dot(sub(sub(a,p[0]),centre),normale).abs()>tolerance) {
+        // Un contour exactement plan reste admissible à tolérance nulle, même oblique.
+        let axes = [(axe+1)%3,(axe+2)%3];
+        let tete = (2..n).find(|&j| croisements::orient2(p[0],p[1],p[j],axes)!=0)
+            .ok_or("projection de contour dégénérée")?;
+        if p.iter().any(|&a| croisements::orient3(p[0],p[1],p[tete],a)!=0) {
+            return Err("écart du bord au plan de Newell hors limite".into());
+        }
+    }
+    let mut plan: Vec<_> = p.iter().map(|a| [a[(axe+1)%3],a[(axe+2)%3]]).collect();
+    let premier = plan[0];
+    profil::contour(&mut plan)?;
+    let inverse = plan[0]!=premier;
+    if inverse { cycle.reverse(); }
+    for mut f in profil::trianguler(&plan)? {
+        if inverse { f.swap(1,2); }
+        mesh.faces.push(f.map(|i| cycle[i]));
+    }
+    Ok(())
+}
+
+pub fn reparer(a: &Mesh, [max_cotes,diametre,ecart]: [f64;3]) -> Result<(Mesh,[f64;5]),String> {
+    if !(3.0..=256.0).contains(&max_cotes) || max_cotes.fract()!=0.
+        || !(diametre>0. && diametre<=4e6) || !(0.0..=1.0).contains(&ecart) {
+        return Err("options de réparation hors limites".into());
+    }
+    maillage::verifier_triangles(a)?;
+    let mut copie = Mesh { vertices: a.vertices.clone(), faces: a.faces.clone() };
+    let mut suivant = orienter_faces(a,&mut copie)?;
+    maillage::verifier(&copie,false)?;
+    let mut trous = 0;
+    let mut budget = 64_000_000usize;
+    for depart in 0..suivant.len() {
+        if suivant[depart]==ABSENT { continue; }
+        let mut cycle = Vec::new();
+        let mut v = depart;
+        loop {
+            if cycle.len()>=max_cotes as usize { return Err("trop de côtés sur le bord du trou".into()); }
+            cycle.push(v);
+            v = std::mem::replace(&mut suivant[v],ABSENT);
+            if v==depart { break; }
+            if v==ABSENT { return Err("bord ouvert ou pincé".into()); }
+        }
+        let n = cycle.len();
+        if n<3 || copie.faces.len()+n-2>200_000 { return Err("bord invalide ou trop de triangles".into()); }
+        // Le découpage par oreilles essaie au pire O(n³) positions et points par contour.
+        budget = budget.checked_sub(n*n*n).ok_or("triangulation cumulée trop coûteuse")?;
+        boucher(&mut copie,cycle,diametre,ecart)?;
+        trous += 1;
+    }
+    maillage::verifier(&copie,false)?;
+    croisements::verifier(&copie)?;
+    let (coques,cavites) = maillage::orienter_coques(&mut copie)?;
+    maillage::verifier(&copie,true)?;
+    let ajoutes = copie.faces.len()-a.faces.len();
+    let retournes = a.faces.iter().zip(&copie.faces).filter(|(avant,apres)| avant!=apres).count();
+    Ok((copie,[trous as f64,ajoutes as f64,retournes as f64,coques as f64,cavites as f64]))
+}

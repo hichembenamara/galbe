@@ -1,0 +1,26 @@
+{
+  "action":"construire",
+  "vue":{"az":0.33,"el":0.66,"zoom":1,"pan":[0,0],"mid":[0,0,8],"diam":120,"t":0,"soleil":-55,"largeur":960,"fond":"dark"},
+  "etapes":[
+    {"action":"fabriquer","nom":"Carter · fermé","recette":"@ grille 7 5 42 28"},
+    {"action":"projeterUV","mode":"xy","objet":1},
+    {"action":"memoriserUV","objet":1,"nom":"Décor"},
+    {"action":"selectionner","objet":1,"nom":"Socle","critere":"bord"},
+    {"action":"extruderBord","objet":1,"mode":"aretes","selection":"Socle","attendu":20,"delta":[0,0,-9]},
+    {"action":"deplacer","objet":1,"mode":"sommets","indices":[36,40,46,50],"delta":[0,0,-2.5]},
+    {"action":"deplacer","objet":1,"mode":"sommets","indices":[37,39,47,49],"delta":[0,0,-4]},
+    {"action":"deplacer","objet":1,"mode":"sommets","indices":[38,48],"delta":[0,0,-4.5]},
+    {"action":"deplacer","objet":1,"mode":"sommets","indices":[42,44,52,54],"delta":[0,0,-1.5]},
+    {"action":"deplacer","objet":1,"mode":"sommets","indices":[43,53],"delta":[0,0,-2]},
+    {"action":"regler","objet":1,"p":[-25,0,-7],"r":[180,0,0],"rgb":[27,120,128],"metal":0.35,"rough":0.38,"damier":false},
+    {"action":"selectionner","objet":1,"nom":"Ouverture","critere":"bord"},
+    {"action":"remplirGrille","objet":1,"mode":"aretes","selection":"Ouverture","attendu":20,"colonnes":6},
+    {"action":"matiere","objet":1,"faces":[88,89,92,93,96,97,102,103,106,107,110,111,112,113,116,117,120,121,126,127,130,131,134,135],"matiere":{"nom":"Cuivre","rgb":[213,103,45],"metal":0.4,"rough":0.35}},
+    {"action":"matiere","objet":1,"faces":[90,91,94,95,98,99,100,101,104,105,108,109,114,115,118,119,122,123,124,125,128,129,132,133],"matiere":{"nom":"Laiton","rgb":[250,185,84],"metal":0.4,"rough":0.35}},
+    {"action":"attribuer","objet":1,"mode":"faces","type":"selection","nom":"Couvercle","indices":[88,89,90,91,92,93,94,95,96,97,98,99,100,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115,116,117,118,119,120,121,122,123,124,125,126,127,128,129,130,131,132,133,134,135],"valeur":true},
+    {"action":"dupliquer","objet":1,"nom":"Carter · ouvert"},
+    {"action":"regler","objet":2,"p":[25,0,-7]},
+    {"action":"separer","objet":2,"selection":"Couvercle","nom":"Couvercle · déposé","attendu":48},
+    {"action":"regler","objet":3,"p":[25,0,10]}
+  ]
+}

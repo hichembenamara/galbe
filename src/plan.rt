@@ -1,0 +1,110 @@
+#![dialect(Rust)]
+
+use crate::maillage::{dot, sub, Point};
+use std::array::from_fn;
+
+const RELATIF: f64 = 1e-12;
+
+fn amplitude(p: Point) -> f64 {
+    p.into_iter().map(f64::abs).fold(0., f64::max)
+}
+
+fn unitaire(p: Point) -> Result<Point,String> {
+    let taille = amplitude(p);
+    if taille == 0. { return Err("normale nulle".into()); }
+    let v = p.map(|x| x / taille);
+    let longueur = dot(v,v).sqrt();
+    Ok(v.map(|x| x / longueur))
+}
+
+// Rotations de Jacobi d'une matrice symétrique 3×3, vecteurs propres en colonnes.
+fn spectre(mut a: [Point;3]) -> (Point,Point) {
+    let mut axes = [[1.,0.,0.], [0.,1.,0.], [0.,0.,1.]];
+    let seuil = 4. * f64::EPSILON * (a[0][0]+a[1][1]+a[2][2]);
+    for _ in 0..16 {
+        let mut fini = true;
+        for (i,j,k) in [(0,1,2),(0,2,1),(1,2,0)] {
+            let b = a[i][j];
+            if b.abs() <= seuil { continue; }
+            fini = false;
+            let (s,c) = (0.5 * (2.*b).atan2(a[j][j]-a[i][i])).sin_cos();
+            let (x,y) = (a[i][i],a[j][j]);
+            a[i][i] = c*c*x - 2.*s*c*b + s*s*y;
+            a[j][j] = s*s*x + 2.*s*c*b + c*c*y;
+            a[i][j] = 0.;
+            a[j][i] = 0.;
+            let (x,y) = (a[k][i],a[k][j]);
+            a[k][i] = c*x - s*y;
+            a[i][k] = a[k][i];
+            a[k][j] = s*x + c*y;
+            a[j][k] = a[k][j];
+            for v in &mut axes {
+                (v[i],v[j]) = (c*v[i] - s*v[j], s*v[i] + c*v[j]);
+            }
+        }
+        if fini { break; }
+    }
+    let mut ordre = [0,1,2];
+    ordre.sort_by(|&i,&j| a[i][i].total_cmp(&a[j][j]));
+    (ordre.map(|i| a[i][i]), axes.map(|v| v[ordre[0]]))
+}
+
+pub fn repere(points: &[Point], centre: Option<Point>, normale: Option<Point>) -> Result<(Point,Point),String> {
+    if !(3..=300000).contains(&points.len()) { return Err("3 à 300 000 positions attendues".into()); }
+    if points.iter().chain(&centre).chain(&normale).flatten().any(|x| !x.is_finite()) {
+        return Err("coordonnée non finie".into());
+    }
+    let mut bas = points[0];
+    let mut haut = points[0];
+    for p in points {
+        for k in 0..3 {
+            bas[k] = bas[k].min(p[k]);
+            haut[k] = haut[k].max(p[k]);
+        }
+    }
+    let origine: Point = from_fn(|k| bas[k].midpoint(haut[k]));
+    let etendue: Point = from_fn(|k| (haut[k]-origine[k]).max(origine[k]-bas[k]));
+    let nb = points.len() as f64;
+    let mut moyenne = [0.;3];
+    for p in points {
+        for k in 0..3 {
+            if etendue[k] > 0. { moyenne[k] += (p[k]-origine[k]) / etendue[k]; }
+        }
+    }
+    // Garder le décalage local même si la translation arrondit le barycentre retourné.
+    let decalage: Point = from_fn(|k| (moyenne[k]/nb).clamp(-1.,1.) * etendue[k]);
+    let barycentre = from_fn(|k| origine[k]+decalage[k]);
+    let pivot = centre.unwrap_or(barycentre);
+    if let Some(n) = normale { return Ok((pivot,unitaire(n)?)); }
+
+    let echelle = amplitude(etendue);
+    if echelle == 0. { return Err("positions confondues".into()); }
+    let moyenne = decalage.map(|x| x/echelle);
+    let mut cov = [[0.;3];3];
+    for p in points {
+        let v: Point = from_fn(|k| (p[k]-origine[k])/echelle - moyenne[k]);
+        for i in 0..3 { for j in i..3 { cov[i][j] += v[i]*v[j]; } }
+    }
+    for i in 0..3 { for j in i..3 { cov[i][j] /= nb; cov[j][i] = cov[i][j]; } }
+    let (mut valeurs, mut n) = spectre(cov);
+    if valeurs[1] <= RELATIF*valeurs[2] { return Err("positions colinéaires".into()); }
+    if let Some(c) = centre {
+        // Théorème de Huygens : recentrer le second moment sur le point imposé.
+        let delta: Point = from_fn(|k| ((origine[k]-c[k])/echelle) + moyenne[k]);
+        if !delta.into_iter().all(f64::is_finite) { return Err("centre trop éloigné".into()); }
+        let facteur = amplitude(delta).max(1.);
+        let d = delta.map(|x| x/facteur);
+        for i in 0..3 { for j in 0..3 { cov[i][j] = cov[i][j]/facteur/facteur + d[i]*d[j]; } }
+        (valeurs,n) = spectre(cov);
+    }
+    if valeurs[1]-valeurs[0] <= RELATIF*valeurs[2] { return Err("plan moyen indéterminé".into()); }
+    let max = amplitude(n);
+    let axe = n.iter().position(|x| x.abs() >= max*(1.-RELATIF)).unwrap();
+    if n[axe] < 0. { n = n.map(|x| -x); }
+    Ok((pivot,unitaire(n)?))
+}
+
+pub fn projeter(p: Point, centre: Point, normale: Point) -> Point {
+    let distance = dot(sub(p,centre),normale);
+    from_fn(|k| p[k] - distance*normale[k])
+}

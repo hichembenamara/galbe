@@ -1,0 +1,14 @@
+{
+  "largeur": 320, "fps": 16, "echantillons": 1,
+  "plans": [
+    {
+      "source": "Lanterne.galbescene", "images": 16,
+      "cameraFin": {"nom":"Reflet dans le laiton","position":[65,-126,75],"cible":[0,0,33],"focale":48,"capteur":36,"roulis":0},
+      "pistes": [{"debut":0,"duree":1,"onde":"sinus","frequence":196,"finHz":247,"gain":0.18,"attaque":0.08,"relache":0.06}]
+    },
+    {
+      "source": "Pli.galbescene", "images": 16, "croise": 6, "vitesse": 0.55,
+      "pistes": [{"debut":0,"duree":1,"onde":"triangle","frequence":330,"finHz":294,"gain":0.13,"attaque":0.02,"relache":0.24}]
+    }
+  ]
+}

@@ -1,0 +1,164 @@
+#![dialect(Rust)]
+
+use crate::{croisements, maillage, reparation};
+use crate::maillage::{dot, normal, sub, Point};
+use crate::mesh::Mesh;
+use std::collections::BTreeMap;
+
+const ABSENT: usize = usize::MAX;
+
+fn volume(m: &Mesh) -> f64 {
+    let origine = m.vertices[0];
+    m.faces.iter().map(|f| {
+        let [a,b,c] = f.map(|i| m.vertices[i]);
+        dot(sub(a,origine),normal(a,b,c))
+    }).sum::<f64>() / 6.
+}
+
+// Sur une frontière de matière orientée, tout trou intérieur parcourt le plan
+// dans le sens opposé au contour extérieur, même lorsque la section est oblique.
+fn verifier_contours(m: &Mesh, mut suivant: Vec<usize>, n: Point) -> Result<usize,String> {
+    let mut contours = 0;
+    for debut in 0..suivant.len() {
+        if suivant[debut]==ABSENT { continue; }
+        let mut i = debut;
+        let mut aire = 0.;
+        let mut cotes = 0;
+        loop {
+            let j = std::mem::replace(&mut suivant[i],ABSENT);
+            if j==ABSENT { return Err("contour de section ouvert ou pincé".into()); }
+            aire += dot(n,normal(m.vertices[debut],m.vertices[i],m.vertices[j]));
+            cotes += 1;
+            if cotes>256 { return Err("contour de section limité à 256 côtés".into()); }
+            i = j;
+            if i==debut { break; }
+        }
+        contours += 1;
+        if aire>=0. { return Err("contour de section imbriqué ou dégénéré".into()); }
+    }
+    Ok(contours)
+}
+
+// Une oreille presque plate peut apparaître entre trois points d'un même côté
+// à cause de l'arrondi des intersections. Sa longue diagonale est alors interne.
+fn diagonale_plate(m: &Mesh, f: [usize;3], n: Point) -> Option<usize> {
+    let [a,b,c] = f.map(|i| m.vertices[i]);
+    let carres = [sub(a,b),sub(b,c),sub(c,a)].map(|v| dot(v,v));
+    let k = (0..3).max_by(|&i,&j| carres[i].total_cmp(&carres[j])).unwrap();
+    (-dot(normal(a,b,c),n)<=64.*f64::EPSILON*carres[k]).then_some(k)
+}
+
+fn stabiliser(m: &mut Mesh, debut: usize, n: Point) -> Result<(),String> {
+    let plates: Vec<_> = (debut..m.faces.len()).filter(|&i| diagonale_plate(m,m.faces[i],n).is_some()).collect();
+    if plates.is_empty() { return Ok(()); }
+    let mut voisines = BTreeMap::new();
+    for i in debut..m.faces.len() {
+        let f = m.faces[i];
+        for k in 0..3 { voisines.insert((f[k],f[(k+1)%3]),i); }
+    }
+    for i in plates {
+        let f = m.faces[i];
+        let Some(k) = diagonale_plate(m,f,n) else { continue; };
+        let (a,b,c) = (f[k],f[(k+1)%3],f[(k+2)%3]);
+        let j = *voisines.get(&(b,a)).ok_or("triangle de fermeture quasi colinéaire au bord")?;
+        let g = m.faces[j];
+        let d = *g.iter().find(|&&v| v!=a && v!=b).ok_or("diagonale de fermeture invalide")?;
+        let (u,v) = ([a,d,c],[d,b,c]);
+        if diagonale_plate(m,u,n).is_some() || diagonale_plate(m,v,n).is_some() {
+            return Err("fermeture quasi colinéaire, déplacer le plan".into());
+        }
+        m.faces[i] = u;
+        m.faces[j] = v;
+        voisines.remove(&(a,b));
+        voisines.remove(&(b,a));
+        for id in [i,j] {
+            let f = m.faces[id];
+            for k in 0..3 { voisines.insert((f[k],f[(k+1)%3]),id); }
+        }
+    }
+    maillage::verifier(m,true)?;
+    croisements::verifier(m)
+}
+
+pub fn couper(a: &Mesh, normale: Point, decalage: f64) -> Result<(Mesh,[f64;5]),String> {
+    let echelle = normale.into_iter().map(f64::abs).fold(0.,f64::max);
+    if echelle==0. || !normale.iter().all(|x| x.is_finite()) || !decalage.is_finite() {
+        return Err("normale non finie ou nulle, ou décalage non fini".into());
+    }
+    let direction = normale.map(|x| x/echelle);
+    let longueur = dot(direction,direction).sqrt();
+    let n = direction.map(|x| x/longueur);
+    maillage::verifier(a,true)?;
+    croisements::verifier(a)?;
+
+    let mut m = Mesh { vertices:Vec::new(), faces:Vec::new() };
+    let mut distances = Vec::with_capacity(a.vertices.len());
+    let mut indices = vec![ABSENT;a.vertices.len()];
+    let mut grandeur = 0.0_f64;
+    for (i,&p) in a.vertices.iter().enumerate() {
+        let d = dot(n,p)-decalage;
+        let termes = (0..3).map(|k| (n[k]*p[k]).abs()).sum::<f64>();
+        let erreur = 32.*f64::EPSILON*(termes.max(decalage.abs()));
+        if d.abs()<=erreur {
+            return Err("plan tangent ou passant par un sommet ou une arête, déplacer le plan".into());
+        }
+        distances.push(d);
+        grandeur = p.into_iter().map(f64::abs).fold(grandeur,f64::max);
+        if d>0. {
+            indices[i] = m.vertices.len();
+            m.vertices.push(p);
+        }
+    }
+
+    let mut suivant = vec![ABSENT;m.vertices.len()];
+    let mut intersections = BTreeMap::new();
+    for &f in &a.faces {
+        let mut poly = [0;4];
+        let mut compte = 0;
+        let (mut entree,mut sortie) = (ABSENT,ABSENT);
+        for k in 0..3 {
+            let (i,j) = (f[k],f[(k+1)%3]);
+            if distances[i]>0. {
+                poly[compte] = indices[i];
+                compte += 1;
+            }
+            if (distances[i]>0.)==(distances[j]>0.) { continue; }
+            let v = *intersections.entry((i.min(j),i.max(j))).or_insert_with(|| {
+                // Prendre pour origine l'extrémité la plus proche limite l'annulation.
+                let (u,w) = if distances[i].abs()<distances[j].abs() { (i,j) } else { (j,i) };
+                let t = distances[u]/(distances[u]-distances[w]);
+                let p = a.vertices[u];
+                let delta = sub(a.vertices[w],p);
+                m.vertices.push(std::array::from_fn(|k| t.mul_add(delta[k],p[k])));
+                suivant.push(ABSENT);
+                m.vertices.len()-1
+            });
+            poly[compte] = v;
+            compte += 1;
+            if distances[i]>0. { sortie = v; } else { entree = v; }
+        }
+        if entree!=ABSENT { suivant[entree] = sortie; }
+        for k in 2..compte { m.faces.push([poly[0],poly[k-1],poly[k]]); }
+        if m.vertices.len()>300_000 || m.faces.len()>200_000 {
+            return Err("section au-delà du budget de sommets ou triangles".into());
+        }
+    }
+    if intersections.is_empty() { return Err("plan sans coupe du solide".into()); }
+    let contours = verifier_contours(&m,suivant,n)?;
+    let debut = m.faces.len();
+    let (mut ferme,bilan) = reparation::reparer(&m,[256.,4e6,128.*f64::EPSILON*grandeur])?;
+    if bilan[0]!=contours as f64 || bilan[2]!=0. {
+        return Err("fermeture de section incohérente".into());
+    }
+    stabiliser(&mut ferme,debut,n)?;
+    let mut aire = 0.;
+    for f in &ferme.faces[debut..] {
+        let [a,b,c] = f.map(|i| ferme.vertices[i]);
+        let s = normal(a,b,c);
+        aire += dot(s,s).sqrt()/2.;
+    }
+    let avant = volume(a);
+    let apres = volume(&ferme);
+    if !(apres>0. && apres<avant) { return Err("volume de section numériquement indécidable".into()); }
+    Ok((ferme,[bilan[0],bilan[1],aire,avant,apres]))
+}

@@ -1,0 +1,29 @@
+{
+  "action":"construire",
+  "etapes":[
+    {"action":"fabriquer","nom":"Estampe · ressac","recette":"@ grille 97 81 96 80"},
+    {"action":"projeterUV","objet":1,"mode":"xy"},
+    {"action":"regler","objet":1,"rgb":[255,255,255],"metal":0.44,"rough":0.67},
+    {"action":"cuireMatiere","objet":1,"largeur":128,"hauteur":128,"noeuds":[
+      {"id":"houle","type":"bruit","frequence":3,"graine":274},
+      {"id":"courant","type":"onde","cyclesU":2,"cyclesV":3,"phase":0.07,"modulation":"houle","force":0.58},
+      {"id":"ecume","type":"onde","cyclesU":4,"cyclesV":6,"phase":0.28,"modulation":"houle","force":1.16},
+      {"id":"cretes","type":"produit","a":"courant","b":"ecume"},
+      {"id":"laiton","type":"rampe","a":"cretes","min":0.24,"max":0.85},
+      {"id":"mat","type":"rampe","a":"courant","min":1,"max":0}
+    ],"sortie":{"couleur":"laiton","rugosite":"mat","relief":"courant","force":0,"couleurs":[[19,63,79],[255,186,87]]}},
+    {"action":"champ","objet":1,"nom":"Bord","source":{"type":"point","centre":[0,0,0]},"plage":[40,32],"profil":"lisse"},
+    {"action":"champ","objet":1,"nom":"Houle","source":{"type":"texture","canal":"rugosite","neutre":0.5},"plage":[1,0],"masque":"Bord","amplitude":10},
+    {"action":"fabriquer","nom":"Socle","recette":"@ extrude 2 -51 -43 51 -43 51 43 -51 43\n! deplacer 0 0 -8"},
+    {"action":"regler","objet":2,"rgb":[29,39,50],"metal":0.6,"rough":0.34},
+    {"action":"fabriquer","nom":"Cadre en laiton","recette":"@ extrude 7 -50 -42 50 -42 48 -40 -48 -40\n! radial 2 180 0"},
+    {"action":"regler","objet":3,"p":[0,0,-6],"rgb":[226,157,86],"metal":0.83,"rough":0.27},
+    {"action":"fabriquer","nom":"Montants en laiton","recette":"@ extrude 7 50 -42 50 42 48 40 48 -40\n! radial 2 180 0"},
+    {"action":"regler","objet":4,"p":[0,0,-6],"rgb":[226,157,86],"metal":0.83,"rough":0.27},
+    {"action":"plateau","plateau":{
+      "camera":{"nom":"Estampe","position":[52,-143,201],"cible":[0,-9,0],"focale":51,"capteur":36,"roulis":0},
+      "lumieres":[{"type":"soleil","nom":"Contre-jour","position":[-80,80,54],"cible":[0,0,0],"rgb":[255,225,182],"intensite":1800,"angle":4},{"type":"soleil","nom":"Ciel","position":[-45,-58,81],"cible":[0,0,0],"rgb":[197,223,255],"intensite":660,"angle":10}],
+      "environnement":{"rgb":[85,98,124],"intensite":0.54,"sol":true}
+    }}
+  ]
+}

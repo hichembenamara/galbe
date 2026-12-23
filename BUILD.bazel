@@ -1,0 +1,10 @@
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+# Adapted for Galbe. Galbe target name.
+
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "galbe",
+    deps = ["@rattle//library/std"],
+)

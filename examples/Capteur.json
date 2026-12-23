@@ -1,0 +1,22 @@
+{
+  "action":"construire",
+  "etapes":[
+    {"action":"ajouter","forme":"cube","nom":"Support mobile"},
+    {"action":"regler","objet":1,"s":[1.8,1,0.22],"rgb":[21,112,118],"rough":0.3,"metal":0.46},
+    {"action":"fabriquer","nom":"Tête optique","recette":"@ tour 48 0 0 10 0 11 1 11 3 10 4 8.5 4 8.5 11 8 11.5 6 11.5 5 10 0 10"},
+    {"action":"regler","objet":2,"rgb":[43,53,64],"rough":0.26,"metal":0.6},
+    {"action":"attacherFace","objet":2,"face":0,"cible":1,"faceCible":2,"poids":[1,0,0],"poidsCible":[0.25,0.25,0.5],"jeuMm":0.1,"duree":2,"fps":30,"toleranceMm":0.08},
+    {"action":"fabriquer","nom":"Bague moletée","recette":"@ extrude 4.7 8.43 -.27 8.85 -.19 8.85 .19 8.43 .27\n! deplacer 0 0 4.7\n! radial 48 7.5 0"},
+    {"action":"regler","objet":3,"parent":2,"rgb":[178,193,201],"metal":0.85,"rough":0.28},
+    {"action":"fabriquer","nom":"Cerclage cuivre","recette":"@ tour 48 6 11.5 8 11.5 8.25 11.8 7.95 12.25 6 12.25 6 11.5"},
+    {"action":"regler","objet":4,"parent":2,"rgb":[224,137,52],"metal":0.72,"rough":0.26},
+    {"action":"fabriquer","nom":"Lentille","recette":"@ tour 48 0 9.95 5 9.95 5.85 11.45 5.2 12.3 4 12.65 2.2 12.9 0 13"},
+    {"action":"regler","objet":5,"parent":2,"rgb":[8,47,105],"metal":0.85,"rough":0.09},
+    {"action":"fabriquer","nom":"Axe du bras","recette":"@ tour 48 0 -12 7 -12 7 -10 5 -10 5 4 5.7 4 5.7 5.5 5.3 6 0 6"},
+    {"action":"regler","objet":6,"p":[-18,0,12],"rgb":[231,152,70],"metal":0.74,"rough":0.27},
+    {"action":"regler","objet":1,"parent":6,"p":[18,0,0]},
+    {"action":"regler","objet":6,"cles":[{"t":0,"p":[-18,0,12],"r":[0,0,-18],"s":[1,1,1]},{"t":1,"p":[-18,0,12],"r":[0,0,37],"s":[1,1,1]},{"t":2,"p":[-18,0,12],"r":[0,0,-18],"s":[1,1,1]}]},
+    {"action":"deplacer","objet":1,"mode":"sommets","indices":[5,6],"delta":[0,0,7]},
+    {"action":"plateau","plateau":{"camera":{"nom":"Trois quarts","position":[57,-92,96],"cible":[0,1,15],"focale":55,"capteur":36,"roulis":0}}}
+  ]
+}

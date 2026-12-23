@@ -1,0 +1,5 @@
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+# Adapted for Galbe. Use a command-line module override for the local Rattle checkout.
+
+bazel_dep(name = "rattle")

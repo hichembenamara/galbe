@@ -1,0 +1,15 @@
+{
+  "action":"construire",
+  "vue":{"az":0.18,"el":0.32,"zoom":1,"pan":[0,0],"mid":[0,0,9],"diam":120,"t":0,"soleil":-72,"largeur":960,"fond":"dark"},
+  "etapes":[
+    {"action":"fabriquer","nom":"Bille motrice","recette":"@ ico 10 4"},
+    {"action":"regler","objet":1,"p":[-50,0,10],"rgb":[252,100,27],"metal":0.4,"rough":0.25},
+    {"action":"dupliquer","objet":1},
+    {"action":"regler","objet":2,"nom":"Relais","p":[0,0,10],"rgb":[185,223,248],"metal":0.8},
+    {"action":"dupliquer","objet":2},
+    {"action":"regler","objet":3,"nom":"Sortie","p":[20,0,10],"rgb":[255,179,50],"metal":0.55},
+    {"action":"fabriquer","nom":"Rail","recette":"@ extrude 5 -72 -17 72 -17 76 -13 76 13 72 17 -72 17 -76 13 -76 -13\n! deplacer 0 0 -5"},
+    {"action":"regler","objet":4,"rgb":[34,54,76],"metal":0.6,"rough":0.38},
+    {"action":"dynamique","duree":2,"cadence":30,"gravite":[0,0,0],"corps":[{"objet":1,"rayon":10,"rebond":1,"vitesse":[36,0,0]},{"objet":2,"rayon":10,"rebond":1},{"objet":3,"rayon":10,"rebond":1}]}
+  ]
+}

@@ -1,0 +1,323 @@
+<style>
+#assemblage{color:inherit;background:#101215;margin:0;padding:0;width:100%;height:100%;max-width:none;max-height:none;border:0}
+#assemblage[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+#assemblage .bande,#assemblage footer{padding:10px 14px;display:flex;align-items:center;gap:7px;flex-wrap:wrap;background:var(--panel);border-bottom:1px solid var(--line)}
+#assemblage footer{border:0;border-top:1px solid var(--line)}
+#assemblage .plan{display:grid;grid-template-columns:235px minmax(0,1fr) 302px;min-height:0}
+#assemblage .volet{overflow:auto;min-width:0;background:var(--panel);padding:14px}
+#assemblage .aide{font-size:12px;color:var(--ink);margin:9px 0}
+#fichesScene{max-height:42vh;overflow:auto;overflow-wrap:anywhere;line-height:1.45}
+#fichesScene p{border-top:1px solid var(--line);padding-top:8px}
+#fichesScene strong,#fichesScene code{display:block;margin-top:6px;user-select:text}
+#filtreOutils{width:100%;margin-top:8px}
+#assemblage #lotScene{width:100%;height:130px;resize:vertical;font:12px/1.5 monospace;padding:8px;margin:6px 0}
+#assemblage section+section{border-top:1px solid var(--line);margin-top:16px;padding-top:16px}
+#assemblage h2{margin:0 0 10px}
+#assemblage button,#assemblage select{font-size:13px;min-height:32px;padding:5px 8px}
+#assemblage .large{width:100%;margin-top:6px}
+#assemblage .rang{display:flex;gap:5px;align-items:center;margin-top:5px}
+#assemblage .rang>*{min-width:0;flex:1}
+#assemblage .rang input{width:100%;min-width:0;padding:4px 6px}
+#assemblage .ligne{display:flex;gap:5px;margin:4px 0}
+#assemblage .ligne>:first-child{min-width:0;flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#origineObjetScene,#groupeObjetsScene{margin-top:10px}
+#origineObjetScene summary,#groupeObjetsScene summary{cursor:pointer}
+#objetsGroupe{max-height:12rem;overflow:auto;padding:2px 4px}
+#objetsGroupe label{grid-template-columns:16px minmax(0,1fr);align-items:center;gap:6px;min-height:24px;overflow-wrap:anywhere}
+#objetsGroupe input{min-height:0;margin:0;accent-color:var(--accent)}
+#assemblage .couche{border-left:2px solid #6b747e;padding-left:7px;margin:10px 0 14px}
+#assemblage .couche select{max-width:65px}#assemblage input[type=color]{height:38px;padding:3px}
+#assemblage .flottant{position:absolute;top:10px;left:12px;right:12px;display:flex;flex-wrap:wrap;gap:6px}
+#assemblage .legende{position:absolute;bottom:12px;left:12px;right:12px;pointer-events:none;color:#eee;font-size:12px}
+#assemblage .legende span,#avertScene:not(:empty){display:inline-block;padding:6px 9px;background:#15191dde;border-radius:6px}
+#avertScene{color:#ffcb98;max-width:100%;overflow-wrap:anywhere}
+#axeTemps{flex:1;min-width:115px}#clesScene{max-width:100%;display:flex;overflow:auto;gap:4px}
+#clesScene button{white-space:nowrap}#planScene{display:grid;place-items:center}
+#imageScene{z-index:2;max-width:100%;max-height:100%;position:absolute;cursor:zoom-out}
+#modeFaces label,#modeElements label{margin-bottom:5px}
+#modeElements output{display:block;color:var(--accent);font:13px/1.5 ui-monospace,monospace;white-space:pre-line;overflow-wrap:anywhere}
+#assemblage #inverseScene{flex:1.55}
+#outilsAretes{margin:8px 0 12px;padding:8px 0 10px;border-block:1px solid var(--line)}
+#outilsAretes .rang{margin-top:4px}
+#outilsAretes #validerAretes{flex:1.25}
+#outilsAretes #finApercu{flex:0 0 36px}
+#outilsAretes .aide{margin:6px 0 0}
+#assemblage #outilsAretes .choixAretes button{padding-inline:3px}
+#outilsAretes input[type=range]{accent-color:var(--accent);padding:0}
+#outilsAretes .case{display:flex;align-items:center;gap:6px;margin:6px 0;font-size:13px}
+#outilsAretes .case input{width:16px;min-height:16px;accent-color:var(--accent)}
+#traitCouteau{pointer-events:none}
+#assemblage #vueScene[data-couteau]{cursor:crosshair}
+#modeElements summary{cursor:pointer;padding:9px 0;color:var(--ink)}
+#ordreElements{width:100%;height:90px;font:12px/1.5 ui-monospace,monospace;resize:vertical}
+#assemblage .modes{display:flex;flex-wrap:wrap;gap:3px}
+#assemblage .flottant{pointer-events:none}
+#assemblage .flottant button{pointer-events:auto}
+#assemblage #vueScene[data-edition]{cursor:crosshair}
+#assemblage #vueScene[data-deplacer]{cursor:move}
+#carteUV{display:block;position:static;height:auto;cursor:crosshair;margin-top:10px;border:1px solid var(--line);border-radius:8px}
+#blocTexture{margin-top:12px}
+#apercuTexture{position:static;width:48px;height:48px;flex:0 0 48px;object-fit:contain;background:#11151b;border-radius:6px;cursor:default}
+#etatTexture{font-size:12px;line-height:1.45}
+#assemblage #retirerTexture{flex:0 0 auto}
+#choixTexture,#canalTexture{width:100%;margin-top:6px}
+#outilsUV output{display:block;font-size:12px;line-height:1.55;margin-top:6px}
+#outilsUV .aide{line-height:1.45}
+#zoneDepliage{margin:10px 0;padding:9px 0;border-block:1px solid var(--line)}
+#outilsUV h3{margin:0;font-size:13px;font-weight:600}
+#outilsUV .case{display:flex;align-items:center;gap:6px;margin:6px 0;font-size:13px}
+#outilsUV .case input{width:16px;min-height:16px;accent-color:var(--accent)}
+#coinsUV{margin:10px 0;padding:10px 0;border-block:1px solid var(--line)}
+#etatCoinUV{color:#8cead7}
+#zoneDepliage .rang>*{flex:1}
+#zoneDepliage #testerDepliage{flex:1.2;white-space:nowrap}
+#zoneDepliage #finDepliage{flex:0 0 32px}
+#zoneDepliage summary{cursor:pointer;font-size:12px}
+#zoneDepliage textarea{width:100%;height:84px;font:12px/1.35 ui-monospace,monospace}
+#bilanDepliage{color:var(--accent)}
+#editionUV[data-apercu] #carteUV{cursor:default;border-color:var(--accent);pointer-events:none}
+#editionUV[data-apercu]>:not(canvas,output){display:none}
+@media(max-width:1100px){#assemblage .bande{gap:4px;padding:8px}#assemblage .bande button{padding-inline:5px;min-width:32px}}
+@media(max-width:980px){#assemblage[open]{display:block}#assemblage .plan{display:flex;flex-direction:column}#assemblage .volet{overflow:visible}#planScene{order:-1}#assemblage footer{position:sticky;bottom:0;z-index:3}}
+</style>
+<script type="application/json" id="aster">/*ASTER*/</script>
+<script type="application/json" id="topologie">/*TOPOLOGIE*/</script>
+<script type="application/json" id="patronUV">/*DEPLIAGE*/</script>
+<dialog id="assemblage" aria-label="Scène multi-objets">
+<div class="bande"><button id="quitterScene">← Atelier</button><strong>Scène</strong>
+<button id="undoScene" title="Annuler" aria-label="Annuler dans la scène">↶</button>
+<button id="redoScene" title="Rétablir" aria-label="Rétablir dans la scène">↷</button>
+<span class="spacer"></span>
+<button id="ouvrirScene">Ouvrir…</button><input id="fichierScene" type="file" accept=".galbescene,.galbe3d,.galbe,.obj,.stl,.ply,.glb,.json" hidden>
+<button id="sauverScene">Enregistrer la scène</button>
+<button id="photoScene">Rendu PNG</button><button id="plyScene" title="Figer les couleurs et la géométrie de la pose sans textures ni transparence">PLY ↓</button><button id="glbScene" title="Figer la pose affichée">GLB · pose ↓</button><button id="glbAnime" class="primary" title="Conserver les parents et les pistes d’animation">GLB · animation ↓</button></div>
+<div class="plan">
+<div class="volet">
+<section><h2>Ajouter</h2>
+<div class="rang"><select id="typeScene" aria-label="Primitive"><option value="cube">Cube</option><option value="sphere">Sphère</option><option value="cylindre">Cylindre</option><option value="cone">Cône</option><option value="tore">Tore</option><option value="plan">Plan</option><option value="disque">Disque</option></select><button id="ajoutScene">+ Ajouter</button></div>
+<button class="large" id="copieAtelier">+ Pièce de l’atelier</button>
+<button id="ouvrirAster" class="large">Démo · Bras Aster</button>
+<button id="ouvrirOrion" class="large">Démo · Bras Orion</button>
+<button id="ouvrirTopologie" class="large" title="Essayer le pont, le glissement et la découpe libre">Démo · Deux contours</button>
+<button id="ouvrirDepliage" class="large" title="Déplier un cube le long de sept coutures">Démo · Croix UV</button>
+<p class="aide">Ouvrir ajoute un OBJ, un STL, une recette ou la pose d’un projet. Une scène ou une construction JSON remplace l’ensemble.</p>
+<details><summary>Construction JSON</summary>
+<textarea id="lotScene" aria-label="Étapes de construction JSON" maxlength="17825792" spellcheck="false">{"action":"construire","etapes":[{"action":"fabriquer","nom":"Bague","recette":"@ tour 32 8 0 12 0 12 4 8 4 8 0"}]}</textarea>
+<label><input id="videScene" type="checkbox"> Partir à zéro</label>
+<div class="rang"><button id="essaiLot">Simuler</button><button id="validerLot">Construire</button></div>
+<p class="aide" id="bilanLot" role="status"></p></details>
+<details><summary>Mesures de la scène</summary>
+<button id="mesurerScene" class="large">Mesurer à cet instant</button>
+<p id="mesuresScene" class="aide" role="status"></p>
+</details>
+<details id="guideScene"><summary>Outils et raccourcis</summary>
+<input id="filtreOutils" type="search" aria-label="Rechercher un outil Galbe" placeholder="Biseau, UV, Bézier…" maxlength="180">
+<p id="totalOutils" class="aide" role="status"></p>
+<div id="fichesScene" class="aide" tabindex="0" role="region" aria-label="Gestes et exemples Galbe"></div>
+</details>
+</section>
+<section><h2>Collections</h2><div id="listeScene"></div>
+<div class="rang"><button id="dupScene">Dupliquer</button><button id="supprScene">Supprimer</button></div>
+<button id="joindreScene" class="large" title="Fusionner les maillages visibles à la pose actuelle">Joindre les visibles</button>
+<details id="groupeObjetsScene" hidden><summary>Déplacement groupé</summary>
+<button id="cocherCollection" class="large">Cocher la collection de l’objet actif</button>
+<div id="objetsGroupe" role="group" aria-label="Objets à déplacer"></div>
+<p id="aideGroupeObjets" class="aide">Axes du monde. Les objets masqués sont inclus et les enfants suivent leurs parents.</p>
+<div class="rang"><label>X (mm)<input type="number" step="any" id="groupeX" value="0" required></label>
+<label>Y (mm)<input type="number" step="any" id="groupeY" value="0" required></label>
+<label>Z (mm)<input type="number" step="any" id="groupeZ" value="0" required></label></div>
+<button id="deplacerGroupe" class="large" aria-describedby="aideGroupeObjets" disabled>Déplacer les objets cochés</button>
+</details></section>
+<section><h2>Utiliser la pose</h2><button class="large" id="versAtelier">Sculpter l’objet actif</button><button class="large" id="filmerScene">Filmer l’ensemble</button>
+<p class="aide">Ces copies figent la géométrie sans les UV. Cinéma applique une finition commune.</p></section>
+</div>
+<div id="planScene" class="viewport">
+<canvas id="vueScene" tabindex="0" aria-label="Scène 3D. Cliquer pour sélectionner, glisser pour tourner, Maj pour décaler la vue."></canvas>
+<canvas id="traitCouteau" hidden aria-hidden="true"></canvas>
+<img id="imageScene" hidden alt="Rendu de la scène, cliquer pour revenir à la vue">
+<div class="flottant"><div class="modes" role="group" aria-label="Mode de sélection">
+<button id="objetScene" title="Objet (0)">Objet</button>
+<button id="sommetsScene" title="Sommets (1)" aria-keyshortcuts="1">Sommets</button>
+<button id="aretesScene" title="Arêtes (2)" aria-keyshortcuts="2">Arêtes</button>
+<button id="facesScene" title="Faces (3)" aria-keyshortcuts="3">Faces</button>
+</div><button id="ouvrirUV" aria-controls="outilsUV">UV</button><button id="fitScene">Cadrer</button><button id="focusScene" title="Cadrer l’objet actif (.)">Cibler</button><button id="filScene">Fil</button><button id="translationScene">Déplacer · G</button></div>
+<div class="legende"><div id="avertScene" role="status"></div><br><span id="compteScene"></span></div>
+</div>
+<div class="volet">
+<div id="editeurScene">
+<section id="selectionScene" hidden>
+<h2 id="titreSelection">Faces de la base</h2>
+<div class="rang"><button id="toutScene">Tout</button><button id="rienScene">Aucun</button><button id="inverseScene">Complément</button></div>
+<div class="rang"><label>Indice<input id="numeroElement" type="number" min="0" value="0" step="1"></label>
+<button id="choisirElement">Choisir</button><button id="ajouterElement">Ajouter</button></div>
+<div id="modeElements" hidden>
+<output id="etatElements" aria-live="polite"></output>
+<div id="outilsAretes" hidden>
+<div class="rang choixAretes"><button id="vivesScene" title="Toutes les arêtes entre deux faces non coplanaires">Vives</button>
+<button id="bordsScene" title="Toutes les arêtes de bord de l’objet">Bords</button>
+<button id="boucleScene" title="Suivre les arêtes par leurs sommets · Alt + clic">Boucle</button>
+<button id="anneauScene" title="Arêtes opposées des quadrilatères · Alt + Maj + clic">Anneau</button></div>
+<div class="rang"><select id="outilAretes" aria-label="Opération sur les arêtes" aria-describedby="aideAretes">
+<option value="biseauter">Biseau d’arêtes · B</option><option value="couper">Coupe en boucle · R</option>
+<option value="glisser">Glissement · S</option><option value="relier">Pont entre boucles · P</option>
+<option value="extruderBord">Extruder le bord</option>
+<option value="remplirGrille">Remplir par grille</option>
+<option value="tournerArete">Changer la diagonale</option>
+<option value="decouper">Découpe libre · K</option><option value="coutures">Coutures UV</option></select></div>
+<div id="reglageBiseau" class="rang">
+<label>Décalage (mm)<input type="number" id="largeurBiseau" step="any" min="0" max="1000000" value="2" required></label>
+<label>Segments<input type="number" id="segmentsBiseau" min="1" max="8" value="3" required></label></div>
+<div id="reglageCoupe" hidden><div class="rang">
+<label>Coupes<input type="number" id="nombreCoupes" min="1" max="8" value="1" required></label>
+<label>Position (%)<input type="number" id="positionCoupe" step="any" min="0" max="100" value="50" required></label></div></div>
+<div id="reglageGlisser" hidden>
+<div class="rang"><label>Course (%)<input id="facteurGlissement" type="number" min="-100" max="100" step="any" value="25"></label>
+<input id="curseurGlissement" type="range" min="-99" max="99" value="25" aria-label="Glissement en pourcentage"></div>
+<button id="inverseGlissement" class="large">Inverser le sens</button></div>
+<div id="reglagePont" hidden><div class="rang">
+<label>Segments<input id="segmentsPont" type="number" min="1" max="8" value="1"></label>
+<label>Torsion (pas)<input id="torsionPont" type="number" step="1" value="0"></label>
+</div></div>
+<div id="reglageExtrusion" hidden><div class="rang">
+<label>Bord X (mm)<input type="number" step="any" id="bordX" value="0" required></label>
+<label>Bord Y (mm)<input type="number" step="any" id="bordY" value="0" required></label>
+<label>Bord Z (mm)<input type="number" step="any" id="bordZ" value="5" required></label>
+</div></div>
+<div id="reglageGrille" hidden><div class="rang">
+<label>Colonnes<input id="colonnesGrille" type="number" min="1" step="1" placeholder="Auto" aria-describedby="aideAretes"></label>
+<label>Décalage (pas)<input id="decalageGrille" type="number" step="1" value="0" required aria-describedby="aideAretes"></label>
+</div></div>
+<div id="reglageCouteau" hidden>
+<div class="rang"><button id="tracerCouteau">Tracer</button><button id="retirerCouteau" title="Retirer le dernier point">↶ Point</button>
+<button id="effacerCouteau">Effacer</button></div>
+<label class="case"><input id="accrocherCouteau" type="checkbox">Accrocher aux sommets et arêtes</label>
+<label class="case"><input id="traverserCouteau" type="checkbox">Traverser la pièce</label>
+<output id="etatCouteau" aria-live="polite"></output></div>
+<div id="reglageCoutures" hidden>
+<div class="rang"><button id="couturesScene" title="Sélectionner toutes les coutures marquées">Coutures</button>
+<button id="limitesUVScene" title="Sélectionner les arêtes où les coordonnées UV sont discontinues">Limites des îlots</button></div>
+<div class="rang"><label>Sur les arêtes choisies<select id="actionCoutures"><option value="marquer">Marquer les coutures</option>
+<option value="effacer">Effacer les coutures</option></select></label></div></div>
+<div class="rang"><button id="testerAretes" aria-describedby="aideAretes">Aperçu</button><button id="validerAretes" class="primary" aria-describedby="aideAretes">Biseauter</button>
+<button id="finApercu" hidden aria-label="Quitter l’aperçu" title="Quitter l’aperçu · Échap">×</button></div>
+<p id="aideAretes" class="aide"></p>
+<div class="rang"><label>Rayon (mm)<input type="number" id="rayonCercle" step="any" min="0" max="1000000" placeholder="Automatique"></label>
+<button id="circulariserScene" aria-describedby="aideCercle">Circulariser</button></div>
+<p class="aide" id="aideCercle">Choisis une boucle fermée. Laisse le rayon vide pour utiliser le rayon moyen.</p>
+</div>
+<p class="aide">Glisser un élément pour le déplacer. Maj + clic ajoute ou retire un élément. Échap annule le geste. La pile est masquée.</p>
+<label>Axe de déplacement<select id="axeElement"><option value="">Plan de la vue</option><option value="x">Axe X local</option><option value="y">Axe Y local</option><option value="z">Axe Z local</option></select></label>
+<div class="rang"><label>ΔX (mm)<input type="number" step="any" id="deltaX" value="0"></label>
+<label>ΔY (mm)<input type="number" step="any" id="deltaY" value="0"></label>
+<label>ΔZ (mm)<input type="number" step="any" id="deltaZ" value="0"></label></div>
+<button id="validerDelta" class="large primary">Déplacer la sélection</button>
+<div class="rang"><label>Soudure<select id="typeSoudure"><option value="distance">Par distance</option><option value="centre">Au centre</option></select></label>
+<label>Seuil local (mm)<input type="number" id="seuilSoudure" min="0" max="1000000" step="any" value="0.01" required></label></div>
+<p id="aideSoudure" class="aide">La soudure réunit les sommets sélectionnés ou les extrémités des arêtes choisies. Un seuil de 0 réunit les points superposés.</p>
+<div class="rang"><button id="testerSoudure" aria-describedby="aideSoudure">Tester la soudure</button><button id="souderScene" aria-describedby="aideSoudure">Souder</button></div>
+<details><summary>Commande JSON pour l’IA</summary>
+<p class="aide">Chaque aperçu d’arêtes remplit ce champ. Générer un déplacement, tester une soudure ou coller une commande. Simuler prépare la sélection et les réglages sans modifier la pièce.</p>
+<textarea id="ordreElements" spellcheck="false" maxlength="8388608" aria-label="Commande de maillage JSON"></textarea>
+<div class="rang"><button id="genererOrdre">Générer le déplacement</button><button id="simulerOrdre">Simuler</button></div>
+</details>
+</div>
+<div id="modeFaces" hidden>
+<p class="aide">Clic pour choisir, Maj + clic pour étendre. La pile est masquée temporairement.</p>
+<div id="outilsPolygones" hidden>
+<h3>Polygones OBJ</h3>
+<p class="aide" id="aidePolygones">Clique sur un triangle ou saisis son indice (à partir de 0). Le déplacement agit sur son polygone entier dans le repère local. Les faces voisines suivent les sommets partagés et doivent rester planes.</p>
+<p class="aide" id="aideExtrusionPolygone">L’extrusion crée un flanc par arête et garde le dessus sélectionné. Choisis un seul polygone et un déplacement hors de son plan. Utilise une base rigide sans modificateur actif, liaison ni matière par face.</p>
+<output id="etatPolygones" aria-live="polite"></output>
+<div class="rang"><label>ΔX (mm)<input type="number" step="any" id="polygoneX" value="0" required></label>
+<label>ΔY (mm)<input type="number" step="any" id="polygoneY" value="0" required></label>
+<label>ΔZ (mm)<input type="number" step="any" id="polygoneZ" value="0" required></label></div>
+<button id="deplacerPolygones" class="large primary" aria-describedby="aidePolygones etatPolygones">Déplacer les polygones entiers</button>
+<button id="extruderPolygone" class="large" aria-describedby="aideExtrusionPolygone etatPolygones">Extruder le polygone entier</button>
+</div>
+<div class="rang"><button data-opscene="etendre">Étendre</button><button data-opscene="reduire">Réduire</button><button data-opscene="liees">Liées</button></div>
+<div class="rang"><label>Angle (°)<input id="degresScene" type="number" min="0" max="90" value="1"></label><button data-opscene="coplanaires">Coplanaires</button></div>
+<div class="rang"><label>Distance (mm)<input type="number" id="distanceScene" value="5" min="-10000" max="10000"></label><button data-opscene="extruder">Extruder</button></div>
+<div class="rang"><label>Largeur (mm)<input id="largeurContour" type="number" min="0" step="any" value="3" required></label>
+<label>Profondeur (mm)<input id="profondeurContour" type="number" step="any" value="0" required></label></div>
+<button class="large" id="insererScene" aria-describedby="aideContour">Insérer un contour</button>
+<p class="aide" id="aideContour">Choisis une région plane sans trou. Une profondeur négative creuse la surface.</p>
+<button class="large" data-opscene="inverser">Inverser les normales</button><button class="large" data-opscene="separer">Séparer dans un nouvel objet</button><button class="large" data-opscene="supprimer">Supprimer les faces</button>
+</div>
+<button class="large" id="aplatirScene" aria-describedby="aidePlan">Aplatir la sélection</button>
+<p class="aide" id="aidePlan">Projette les sommets choisis sur leur plan moyen. Il faut au moins trois points non alignés.</p>
+</section>
+<section id="identiteScene"><h2>Objet actif</h2>
+<label>Nom<input id="nomScene" maxlength="80"></label>
+<div class="rang"><label>Collection<input id="groupeScene" maxlength="80"></label><label>Parent<select id="parentScene"></select></label></div>
+<section id="liaisonFace" hidden><h2 id="supportFace"></h2><div class="rang"><button id="detacherFace" title="Conserver la pose à cet instant">Détacher</button><button id="cuireAttache" title="Remplacer l’attache par des clés d’animation">Créer les clés</button></div></section>
+<p class="aide">Le parent définit le repère local.</p></section>
+<section id="transformScene"><h2>Transformation · X Y Z</h2><div id="valeursScene"></div><div class="rang"><button id="effacerPose">Réinitialiser</button><button id="figerPose" title="Incorporer la transformation et la pile au maillage">Appliquer</button></div>
+<details id="origineObjetScene" hidden><summary>Origine de l’objet</summary>
+<p id="aideOrigineObjet" class="aide">Décalage du pivot dans les axes locaux. La géométrie et les enfants restent en place.</p>
+<div class="rang"><label>X (mm)<input type="number" step="any" id="origineX" value="0" required></label>
+<label>Y (mm)<input type="number" step="any" id="origineY" value="0" required></label>
+<label>Z (mm)<input type="number" step="any" id="origineZ" value="0" required></label></div>
+<button id="definirOrigine" class="large" aria-describedby="aideOrigineObjet">Décaler l’origine</button>
+</details></section>
+<section id="materiauScene"><h2>Matière</h2><div class="rang"><label>Teinte<input type="color" id="couleurScene"></label><label>Métal<input type="number" min="0" max="1" step=".01" id="metalScene"></label><label>Rugosité<input type="number" min=".05" max="1" step=".01" id="roughScene"></label></div><label>Opacité au rendu<input type="number" min="0" max="1" step=".01" id="opaciteScene"></label>
+<div id="blocTexture">
+<label>Carte à modifier<select id="canalTexture"><option value="texture">Couleur de base</option><option value="carteRugosite">Rugosité</option><option value="carteNormale">Normales</option><option value="carteMetal">Métal</option><option value="carteEmission">Émission</option></select></label>
+<input type="file" id="fichierTexture" hidden>
+<div class="rang"><canvas id="apercuTexture" width="96" height="96" aria-label="Miniature de la texture" hidden></canvas>
+<output id="etatTexture" aria-live="polite"></output></div>
+<div class="rang"><button id="chargerTexture" aria-describedby="aideTexture">Importer une texture</button><button id="retirerTexture" hidden>Retirer</button></div>
+<select id="choixTexture" hidden></select>
+<p class="aide" id="aideTexture"></p>
+</div></section>
+<section id="pileScene"><h2>Modificateurs</h2><div class="rang"><select id="choixPile" aria-label="Modificateur"></select><button id="ajoutPile">Ajouter</button></div><div id="listePile"></div><button id="appliquerPile" class="large">Appliquer la pile</button></section>
+<section id="outilsUV" hidden aria-labelledby="titreUV">
+<h2 id="titreUV">Carte UV</h2>
+<button id="versTexture" class="large" aria-controls="blocTexture">Importer une texture</button>
+<p class="aide">La carte place la texture sur les faces de la base. Sans sélection, la projection et la transformation s’appliquent à tout l’objet.</p>
+<div class="rang"><label>Face nº<input type="number" id="numeroFace" min="1" value="1"></label><button id="choisirFace">Choisir</button><button id="ajouterFace">Ajouter</button></div>
+<div class="rang"><select id="projectionUV" aria-label="Projection UV"><option value="boite">Boîte · 6 côtés</option><option value="cylindre">Cylindre</option><option value="sphere">Sphère</option><option value="xy">Plan XY</option><option value="xz">Plan XZ</option><option value="yz">Plan YZ</option></select><button id="projeterUV" class="primary">Projeter</button></div>
+<p id="aideUV" class="aide">À la création, les faces non sélectionnées reçoivent la projection boîte.</p>
+<div id="zoneDepliage">
+<h3>Déplier suivant les coutures</h3>
+<label class="case"><input id="localUV" type="checkbox">Faces choisies seulement</label>
+<p class="aide">Les épingles restent en place. La marge s’applique aux îlots libres. La sélection seule nécessite une carte UV.</p>
+<div class="rang"><label>Marge (%)<input type="number" id="margeUV" min="0" max="10" value="1" step="any" required></label>
+<button id="testerDepliage" aria-keyshortcuts="U">Aperçu · U</button><button id="deplierUV" class="primary">Déplier</button>
+<button id="finDepliage" hidden aria-label="Fermer l’aperçu UV" title="Annuler · Échap">×</button></div>
+<output id="bilanDepliage" aria-live="polite"></output>
+<details id="jsonDepliage" hidden><summary>Commande JSON pour l’IA</summary>
+<textarea id="ordreDepliage" aria-label="Commande de simulation du dépliage" readonly spellcheck="false"></textarea></details>
+</div>
+<div id="editionUV" hidden>
+<button id="damierUV" class="large" aria-pressed="false">Damier de contrôle</button>
+<canvas id="carteUV" width="520" height="520" role="img" aria-label="Carte UV, origine en bas à gauche" aria-describedby="etatUV legendeUV"></canvas>
+<output id="etatUV"></output>
+<p id="legendeUV" class="aide">Orange pour la sélection, rose pour les coutures. Les points verts signalent les épingles. Clique sur la carte ou choisis un îlot par son numéro.</p>
+<div id="coinsUV">
+<h3>Épingles UV</h3>
+<label class="case"><input type="checkbox" id="viserCoinUV">Viser un coin sur la carte</label>
+<div class="rang"><label>Coin nº<input id="numeroCoinUV" min="1" value="1" type="number" required aria-describedby="etatCoinUV"></label>
+<button id="suivanteUV">Épingle suivante</button></div>
+<output id="etatCoinUV" for="numeroCoinUV" aria-live="polite"></output>
+<div class="rang"><button id="epinglerUV">Épingler</button><button id="libererUV">Libérer</button></div>
+<div class="rang"><button id="facesEpingleesUV">Faces épinglées</button><button id="libererToutUV">Tout libérer</button></div>
+<p class="aide">Trois coins par face. Un second clic au même endroit parcourt les coins superposés. Les épingles fixent les UV pendant le dépliage.</p>
+</div>
+<div class="rang"><label>Îlot nº<input id="numeroIlot" type="number" min="1" value="1"></label><button id="choisirIlot">Choisir l’îlot</button></div>
+<div class="rang"><button id="etendreUV">Étendre aux îlots</button><button id="aucunUV">Désélectionner</button></div>
+<p class="aide">Coutures sur le contour des faces choisies</p>
+<div class="rang"><button id="marquerUV">Marquer</button><button id="effacerUV">Effacer</button></div>
+<button id="rangerUV" class="large">Ranger tous les îlots en grille</button>
+<div class="rang"><label>Décalage U<input id="deltaU" type="number" step="any" value="0"></label><label>Décalage V<input id="deltaV" type="number" step="any" value="0"></label></div>
+<div class="rang"><label>Angle UV (°)<input id="angleUV" type="number" step="any" value="0"></label><label>Échelle UV<input id="tailleUV" type="number" step="any" value="1"></label></div>
+<button id="transformerUV" class="large">Transformer les UV</button>
+<button id="supprimerUV" class="large">Supprimer la carte UV</button>
+</div>
+</section></div>
+<section><h2>Image</h2><label>Éclairage (°)<input id="soleilScene" type="range" min="-180" max="180" value="-90"></label>
+<div class="rang"><label>Fond<select id="fondScene"><option value="studio">Studio</option><option value="dark">Nuit</option><option value="transparent">Transparent</option></select></label><label>Définition<select id="tailleScene"><option>512</option><option>960</option><option>1600</option></select></label></div></section>
+</div></div>
+<footer><button id="playScene">▶ Lecture</button>
+<button id="precedenteScene" aria-label="Image précédente" title="← image précédente · Maj + ← début · ↓ clé précédente">−1</button>
+<button id="suivanteScene" aria-label="Image suivante" title="→ image suivante · Maj + → fin · ↑ clé suivante">+1</button><input id="axeTemps" type="range" min="0" max="10" step="any" value="0" aria-label="Temps en secondes, 30 images par seconde"><output id="tempsScene"></output><button id="ajoutCle">◇ Poser une clé</button><button id="retirerCle">Retirer</button><div id="clesScene"></div></footer>
+</dialog>

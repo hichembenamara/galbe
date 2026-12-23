@@ -1,0 +1,44 @@
+#![dialect(Rust)]
+
+use crate::maillage::{self, dot, normal, Point};
+use crate::mesh::Mesh;
+use crate::rail::Rail;
+use std::collections::{hash_map::Entry, HashMap};
+
+pub fn deformer(mut a: Mesh, points: &[Point], axe: usize, orientation: Point,
+                torsion: f64, debut: f64, fin: f64) -> Result<(Mesh,f64),String> {
+    if axe>2 { return Err("axe de cintrage invalide".into()); }
+    maillage::verifier(&a,false)?;
+    let [lo,hi] = maillage::bornes(&a);
+    let largeur = hi[axe]-lo[axe];
+    if largeur==0. { return Err("étendue nulle sur l’axe de cintrage".into()); }
+    let rail = Rail::nouveau(points,orientation,torsion,debut,fin)?;
+    let (x,y) = ((axe+1)%3,(axe+2)%3);
+    let (cx,cy) = ((hi[x]+lo[x])*0.5,(hi[y]+lo[y])*0.5);
+    let mut sections = HashMap::new();
+    let mut sommets = Vec::with_capacity(a.vertices.len());
+    for p in &a.vertices {
+        let r = match sections.entry(p[axe].to_bits()) {
+            Entry::Occupied(e) => e.into_mut(),
+            Entry::Vacant(e) => e.insert(rail.repere((p[axe]-lo[axe])/largeur)?),
+        };
+        sommets.push(std::array::from_fn(|k| r[k]+(p[x]-cx)*r[3+k]+(p[y]-cy)*r[6+k]));
+    }
+
+    for (i,&face) in a.faces.iter().enumerate() {
+        let [p,q,t] = face.map(|j| a.vertices[j]);
+        let avant = normal(p,q,t);
+        let [p,q,t] = face.map(|j| sommets[j]);
+        let apres = normal(p,q,t);
+        // Une rotation du rail peut à elle seule inverser la normale dans le repère du monde.
+        for j in face {
+            let r = &sections[&a.vertices[j][axe].to_bits()];
+            let attendue = std::array::from_fn(|k| avant[x]*r[3+k]+avant[y]*r[6+k]+avant[axe]*r[9+k]);
+            if dot(attendue,apres)<=0. { return Err(format!("triangle {i} aplati ou retourné par le cintrage")); }
+        }
+    }
+    a.vertices = sommets;
+    maillage::verifier(&a,false)?;
+    crate::croisements::verifier(&a)?;
+    Ok((a,rail.longueur()))
+}

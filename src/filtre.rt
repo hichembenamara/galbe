@@ -1,0 +1,44 @@
+#![dialect(Rust)]
+
+// Une tuile inclut sa bordure. Chaque ligne de pixel est RVB, normale, profondeur, matière.
+// Le numéro de matière est unique dans la scène. Zéro fige le pixel et l'exclut du voisinage.
+pub fn filtrer(p: &[f64], w: usize, h: usize, seuil: f64) -> Result<Vec<f64>,String> {
+    if !(1..=32).contains(&w) || !(1..=32).contains(&h) || p.len()!=w*h*8 ||
+        !(seuil>0.0 && seuil<=1e6) {
+        return Err("tuile ou seuil invalide".into());
+    }
+    let mut out=Vec::with_capacity(w*h*3);
+    for a in p.chunks_exact(8) {
+        if a.iter().any(|x| !x.is_finite()) || a[..3].iter().any(|x| *x<0.0 || *x>f32::MAX as f64) ||
+            !(0.0..=1088.0).contains(&a[7]) || a[7].fract()!=0.0 ||
+            (a[7]>0.0 && (a[6]<=0.0 || (a[3]*a[3]+a[4]*a[4]+a[5]*a[5]-1.0).abs()>1e-4)) {
+            return Err("pixel ou guide invalide".into());
+        }
+        out.extend_from_slice(&a[..3]);
+    }
+    // Diffusion symétrique. Chaque échange est retiré au voisin, même au bord d'une surface.
+    for i in 0..w*h {
+        let a=&p[i*8..i*8+8];
+        if a[7]==0.0 { continue; }
+        let x=i%w;
+        let y=i/w;
+        for v in y..=(y+1).min(h-1) {
+            for u in x.saturating_sub(1)..=(x+1).min(w-1) {
+                let j=v*w+u;
+                if j<=i { continue; }
+                let b=&p[j*8..j*8+8];
+                if b[7]!=a[7] { continue; }
+                let d=(a[6]-b[6]).abs()/seuil;
+                let n=a[3]*b[3]+a[4]*b[4]+a[5]*b[5];
+                if d>=1.0 || n<=0.9 { continue; }
+                let k=(1.0-d*d)*((n-0.9)*10.0).min(1.0)*if x==u || y==v {0.125} else {0.0625};
+                for c in 0..3 {
+                    let flux=k*(b[c]-a[c]);
+                    out[3*i+c]+=flux;
+                    out[3*j+c]-=flux;
+                }
+            }
+        }
+    }
+    Ok(out)
+}

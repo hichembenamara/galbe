@@ -1,0 +1,84 @@
+#![dialect(Rust)]
+
+use crate::maillage::{normal, sub, verifier, Point};
+use crate::mesh::Mesh;
+use std::collections::{btree_map::Entry, BTreeMap};
+
+fn norme([x, y, z]: Point) -> f64 {
+    x.hypot(y).hypot(z)
+}
+
+pub fn selection(a: &Mesh, mode: usize, min: f64, max: f64) -> Result<Vec<f64>, String> {
+    let valide = match mode {
+        0 => (0.0..=180.0).contains(&min) && (min..=180.0).contains(&max),
+        1 => (0.0..=1e14).contains(&min) && (min..=1e14).contains(&max),
+        2 => min >= 0.0 && min < a.faces.len() as f64 && min.fract() == 0.0 && max == 0.0,
+        3 => min == 0.0 && max == 0.0,
+        _ => false,
+    };
+    if !valide { return Err("critère ou paramètres de sélection invalides".into()); }
+    verifier(a, false)?;
+
+    let normales = a.faces.iter().map(|f| {
+        let [p, q, r] = f.map(|i| a.vertices[i]);
+        normal(p, q, r)
+    });
+    if mode == 1 {
+        return Ok(normales.map(|n| f64::from((min..=max).contains(&(0.5 * norme(n))))).collect());
+    }
+
+    let bord = usize::MAX;
+    let mut oppose = vec![bord; a.faces.len() * 3];
+    let mut premiers = BTreeMap::new();
+    for (i, face) in a.faces.iter().enumerate() {
+        for k in 0..3 {
+            let (u, v) = (face[k], face[(k + 1) % 3]);
+            let coin = 3 * i + k;
+            match premiers.entry((u.min(v), u.max(v))) {
+                Entry::Vacant(e) => { e.insert(coin); }
+                Entry::Occupied(e) => {
+                    let autre = e.remove();
+                    oppose[coin] = autre;
+                    oppose[autre] = coin;
+                }
+            }
+        }
+    }
+    drop(premiers);
+
+    if mode == 2 {
+        let depart = min as usize;
+        let mut masque = vec![0.0; a.faces.len()];
+        let mut pile = vec![depart];
+        masque[depart] = 1.0;
+        while let Some(i) = pile.pop() {
+            for &coin in &oppose[3 * i..3 * i + 3] {
+                if coin != bord && masque[coin / 3] == 0.0 {
+                    masque[coin / 3] = 1.0;
+                    pile.push(coin / 3);
+                }
+            }
+        }
+        return Ok(masque);
+    }
+
+    // Le premier coin rencontré porte l'indice de l'arête dans le Studio.
+    let aretes = oppose.iter().copied().enumerate().filter(|(i, j)| i < j);
+    if mode == 3 {
+        return Ok(aretes.map(|(_, j)| f64::from(j == bord)).collect());
+    }
+    let unitaires: Vec<Point> = normales.map(|n| {
+        let longueur = norme(n);
+        n.map(|x| x / longueur)
+    }).collect();
+    Ok(aretes.map(|(i, j)| {
+        if j == bord { return 0.0; }
+        let (p, q) = (unitaires[i / 3], unitaires[j / 3]);
+        let difference = norme(sub(p, q));
+        if difference < 1e-7 { return 0.0; }
+        let somme = norme([p[0] + q[0], p[1] + q[1], p[2] + q[2]]);
+        let angle = (2.0 * difference.atan2(somme)).to_degrees();
+        let arrondi = 8.0 * f64::EPSILON * angle.max(1.0);
+        f64::from(min - arrondi <= angle && angle <= max + arrondi)
+    }).collect())
+}

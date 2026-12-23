@@ -1,0 +1,62 @@
+#![dialect(Rust)]
+
+use crate::maillage::{self, dot, sub, Point};
+use crate::mesh::Mesh;
+
+// Les deux ports partagent les mêmes paramètres et le même ordre de mesures.
+pub fn calculer(mut a: Mesh, cercle: bool, selection: &[f64], options: [f64;11])
+    -> Result<(Mesh,[f64;12]),String> {
+    let [facteur,rayon,regulier,centre,x,y,z,normale,u,v,w] = options;
+    if !options.iter().all(|n| n.is_finite()) || !(0.0<facteur && facteur<=1.0) ||
+       !(0.0..=1e6).contains(&rayon) || !cercle && (regulier!=0.0 || rayon!=0.0) ||
+       [regulier,centre,normale].iter().any(|&v| v!=0.0 && v!=1.0) ||
+       [x,y,z].iter().any(|v| v.abs()>1e6) {
+        return Err("paramètres d’ajustement invalides".into());
+    }
+    let n = a.vertices.len();
+    if selection.len()>(if cercle {2*n} else {n}) || selection.iter().any(|&i|
+        i.fract()!=0.0 || !(0.0..n as f64).contains(&i)) {
+        return Err("indices d’ajustement invalides".into());
+    }
+    maillage::verifier(&a,false)?;
+    let mut ids: Vec<_> = selection.iter().map(|&v| v as usize).collect();
+    if cercle {
+        ids = crate::cercle::ordonner(&a,&ids)?;
+    } else {
+        ids.sort_unstable();
+        if ids.windows(2).any(|p| p[0]==p[1]) { return Err("sommet répété".into()); }
+    }
+    if ids.len()<3 { return Err("sélectionner au moins trois sommets".into()); }
+    crate::croisements::verifier(&a)?;
+    let points: Vec<_> = ids.iter().map(|&i| a.vertices[i]).collect();
+    let (c,d) = crate::plan::repere(&points,(centre==1.0).then_some([x,y,z]),(normale==1.0).then_some([u,v,w]))?;
+    let (cibles,r) = if cercle {
+        crate::cercle::positions(&points,c,d,(rayon>0.0).then_some(rayon),regulier==1.0)?
+    } else {
+        (points.iter().map(|&p| crate::plan::projeter(p,c,d)).collect(),0.0)
+    };
+    let mut bilan = [c[0],c[1],c[2],d[0],d[1],d[2],r,0.,0.,0.,0.,0.];
+    let norme = |v: Point| dot(v,v).sqrt();
+    let mut positions = a.vertices.clone();
+    for ((&i,&p),q) in ids.iter().zip(&points).zip(cibles) {
+        let t = if facteur==1.0 {q} else {std::array::from_fn(|j| p[j]+facteur*(q[j]-p[j]))};
+        positions[i] = t;
+        for (k,h) in [p,t].into_iter().enumerate() {
+            bilan[7+k] = bilan[7+k].max(dot(sub(h,c),d).abs());
+            if cercle {
+                let rho = norme(sub(crate::plan::projeter(h,c,d),c));
+                bilan[9+k] = bilan[9+k].max((rho-r).abs());
+            }
+        }
+        bilan[11] = bilan[11].max(norme(sub(t,p)));
+    }
+    for (i,&f) in a.faces.iter().enumerate() {
+        if f.iter().any(|&j| a.vertices[j]!=positions[j]) {
+            crate::glisser::verifier_face(i,f.map(|j| a.vertices[j]),f.map(|j| positions[j]),"l’ajustement")?;
+        }
+    }
+    a.vertices = positions;
+    maillage::verifier(&a,false)?;
+    crate::croisements::verifier(&a)?;
+    Ok((a,bilan))
+}

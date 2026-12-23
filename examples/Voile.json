@@ -1,0 +1,18 @@
+{
+  "action":"construire",
+  "etapes":[
+    {"action":"fabriquer","nom":"Soie indigo","recette":"@ grille 13 11 96 80"},
+    {"action":"regler","objet":1,"p":[0,0,46],"r":[0,0,0],"rgb":[36,84,150],"metal":0.08,"rough":0.56},
+    {"action":"fabriquer","nom":"Support sphérique","recette":"@ ico 17.45 4"},
+    {"action":"regler","objet":2,"p":[0,6,23],"r":[0,0,0],"rgb":[181,100,35],"metal":0.62,"rough":0.31},
+    {"action":"fabriquer","nom":"Rondelle","recette":"@ tour 48 0 0 13 0 13 2 10 5 6 7 0 7"},
+    {"action":"regler","objet":3,"p":[0,6,0],"r":[0,0,0],"rgb":[245,172,71],"metal":0.55,"rough":0.33},
+    {"action":"fabriquer","nom":"Pinces","recette":"@ ico 2.2 3\n! deplacer -48 -40 46\n! ligne 2 96 0 0"},
+    {"action":"regler","objet":4,"p":[0,0,0],"r":[0,0,0],"rgb":[245,172,71],"metal":0.65,"rough":0.33},
+    {"action":"fabriquer","nom":"Montants","recette":"@ tour 32 0 0 4 0 4 2 1.3 5 1.3 46 0 46\n! deplacer -48 -40 0\n! ligne 2 96 0 0"},
+    {"action":"regler","objet":5,"p":[0,0,0],"r":[0,0,0],"rgb":[245,172,71],"metal":0.64,"rough":0.33},
+    {"action":"projeterUV","objet":1,"mode":"xy"},
+    {"action":"tissu","objet":1,"epingles":[0,12],"obstacles":[{"centre":[0,6,-23],"rayon":18.8}],"sol":-46,"gravite":[0,0,-580],"vent":[44,14,0],"duree":1.2,"poses":8,"iterations":16},
+    {"action":"plateau","plateau":{"camera":{"nom":"Galerie","position":[111,161,144],"cible":[0,-5,24],"focale":53,"capteur":36,"roulis":0},"lumieres":[{"type":"soleil","nom":"Fenêtre","position":[-92,-110,175],"cible":[0,0,16],"rgb":[255,230,200],"intensite":1050},{"type":"soleil","nom":"Découpe","position":[106,130,145],"cible":[0,0,12],"rgb":[191,222,255],"intensite":840},{"type":"point","nom":"Retour","position":[102,-85,63],"rgb":[255,202,141],"intensite":7}],"environnement":{"rgb":[89,106,117],"intensite":0.6,"sol":true}}}
+  ]
+}

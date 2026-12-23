@@ -1,0 +1,27 @@
+{
+  "action":"construire",
+  "etapes":[
+    {"action":"fabriquer","nom":"Pivot fixe","recette":"@ ico 5.2 3"},
+    {"action":"regler","objet":1,"p":[0,0,96],"r":[0,0,0],"rgb":[245,172,71],"metal":0.7,"rough":0.25},
+    {"action":"fabriquer","nom":"Premier bras","recette":"@ tour 32 0 -19 2 -19 2 -15 3 -14 3 14 2 15 2 19 0 19"},
+    {"action":"regler","objet":2,"p":[9.5,0,79.54551732809567],"r":[0,-30,0],"rgb":[221,218,191],"metal":0.33,"rough":0.33},
+    {"action":"fabriquer","nom":"Second bras","recette":"@ tour 32 0 -17 2.2 -17 2.2 -10 3 -9 3 12 2.2 13 2.2 17 0 17"},
+    {"action":"regler","objet":3,"p":[31.020815280171306,0,51.07021937602003],"r":[0,-45,0],"rgb":[33,118,123],"metal":0.24,"rough":0.33},
+    {"action":"fabriquer","nom":"Rotule en laiton","recette":"@ ico 4.8 3"},
+    {"action":"regler","objet":4,"p":[0,0,-19],"r":[0,0,0],"rgb":[245,172,71],"metal":0.7,"rough":0.23,"parent":2},
+    {"action":"fabriquer","nom":"Masse en cuivre","recette":"@ tour 48 0 -27 4.4 -26 7 -24 9.5 -20 10 -17 9.5 -14 7 -10 4.4 -8 0 -7"},
+    {"action":"regler","objet":5,"p":[0,0,0],"r":[0,0,0],"rgb":[181,100,35],"metal":0.6,"rough":0.22,"parent":3},
+    {"action":"fabriquer","nom":"Bague","recette":"@ tour 48 9.6 -18 10.1 -18 10.1 -16 9.6 -16 9.6 -18"},
+    {"action":"regler","objet":6,"p":[0,0,0],"r":[0,0,0],"rgb":[245,172,71],"metal":0.56,"rough":0.27,"parent":3},
+    {"action":"fabriquer","nom":"Socle","recette":"@ tour 72 0 0 66 0 67 1.5 67 4 65 6 0 6"},
+    {"action":"regler","objet":7,"p":[0,0,0],"r":[0,0,0],"rgb":[24,43,59],"metal":0.3,"rough":0.28},
+    {"action":"fabriquer","nom":"Filet","recette":"@ tour 72 66 2 67.1 2 67.1 2.7 66 2.7 66 2"},
+    {"action":"regler","objet":8,"p":[0,0,0],"r":[0,0,0],"rgb":[245,172,71],"metal":0.55,"rough":0.33},
+    {"action":"fabriquer","nom":"Arceau","recette":"@ tube 2.6 20 -52 0 6 -52 0 81 -50 0 88 -46 0 93 -40 0 96 -34 0 96 34 0 96 40 0 96 46 0 93 50 0 88 52 0 81 52 0 6"},
+    {"action":"regler","objet":9,"p":[0,0,0],"r":[0,0,0],"rgb":[245,172,71],"metal":0.63,"rough":0.33},
+    {"action":"fabriquer","nom":"Embases","recette":"@ tour 24 0 6 6 6 5 9 3 12 0 12\n! deplacer -52 0 0\n! ligne 2 104 0 0"},
+    {"action":"regler","objet":10,"p":[0,0,0],"r":[0,0,0],"rgb":[181,100,35],"metal":0.6,"rough":0.33},
+    {"action":"rigides","duree":2,"cadence":30,"gravite":[0,0,-620],"sol":6,"corps":[{"objet":1,"rayon":5.2,"fixe":true},{"objet":2,"taille":[6,6,38],"masse":1},{"objet":3,"taille":[6,6,34],"masse":1.5}],"liaisons":[{"type":"rotule","a":1,"b":2,"ancreA":[0,0,0],"ancreB":[0,0,19]},{"type":"rotule","a":2,"b":3,"ancreA":[0,0,-19],"ancreB":[0,0,17]}]},
+    {"action":"plateau","plateau":{"camera":{"nom":"Galerie","position":[103,-270,140],"cible":[0,0,45],"focale":59,"capteur":36,"roulis":0},"lumieres":[{"type":"soleil","nom":"Fenêtre","position":[-92,-110,175],"cible":[0,0,16],"rgb":[255,230,200],"intensite":1050},{"type":"soleil","nom":"Découpe","position":[106,130,145],"cible":[0,0,12],"rgb":[191,222,255],"intensite":840},{"type":"point","nom":"Retour","position":[102,-85,63],"rgb":[255,202,141],"intensite":7}],"environnement":{"rgb":[89,106,117],"intensite":0.6,"sol":true}}}
+  ]
+}

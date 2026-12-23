@@ -1,0 +1,31 @@
+{
+  "action":"construire",
+  "etapes":[
+    {"action":"fabriquer","nom":"Moyeu","recette":"@ tour 64 0 -7 11 -7 13 -5 13 3 12 5 10 5 10 6 8 7 0 7"},
+    {"action":"regler","objet":1,"rgb":[33,52,71],"metal":0.65,"rough":0.28,
+      "cles":[{"t":0,"p":[0,0,14],"r":[0,0,0],"s":[1,1,1]},{"t":2,"p":[0,0,14],"r":[0,0,90],"s":[1,1,1]}]},
+    {"action":"fabriquer","nom":"Pale nord","recette":"@ grille 9 3 39 15\n! deplacer 30 0 0"},
+    {"action":"projeterUV","mode":"xy","objet":2},
+    {"action":"regler","objet":2,"parent":1,"rgb":[12,148,159],"metal":0.54,"rough":0.3,"pile":[
+      {"type":"catmullClark","axe":"z","actif":true,"valeur":2,"attendu":16,
+       "plisSommets":[{"sommet":0,"poids":1},{"sommet":18,"poids":1},{"sommet":8,"poids":0.2}]},
+      {"type":"solidifier","axe":"z","actif":true,"valeur":1.2,"cles":[{"t":0.75,"valeur":3.8},{"t":2,"valeur":1.2}]},
+      {"type":"torsion","axe":"x","actif":true,"valeur":-8,"origine":[15,0,0],"limites":[0.12,0.9],
+       "cles":[{"t":1.25,"valeur":54},{"t":2,"valeur":-8}]}
+    ]},
+    {"action":"matiere","objet":2,"faces":[14,15,30,31],"matiere":{"nom":"Bout de pale","rgb":[242,145,43],"metal":0.48,"rough":0.29}},
+    {"action":"dupliquer","objet":2,"nom":"Pale ouest"},
+    {"action":"regler","objet":3,"r":[0,0,90]},
+    {"action":"dupliquer","objet":2,"nom":"Pale sud"},
+    {"action":"regler","objet":4,"r":[0,0,180]},
+    {"action":"dupliquer","objet":2,"nom":"Pale est"},
+    {"action":"regler","objet":5,"r":[0,0,270]},
+    {"action":"fabriquer","nom":"Bague","recette":"@ tour 64 10.1 5 11.9 5 11.6 5.7 10.4 5.7 10.1 5"},
+    {"action":"regler","objet":6,"parent":1,"rgb":[247,147,51],"metal":0.76,"rough":0.23},
+    {"action":"fabriquer","nom":"Écrou","recette":"@ tour 6 0 7 5.2 7 5.2 9 4.7 9.5 0 9.5"},
+    {"action":"regler","objet":7,"parent":1,"rgb":[157,179,187],"metal":0.85,"rough":0.22},
+    {"action":"fabriquer","nom":"Logement","recette":"@ tour 64 0 0 15 0 16 .8 16 3 15 4 9 4 9 6.9 0 6.9"},
+    {"action":"regler","objet":8,"rgb":[38,59,76],"metal":0.5,"rough":0.35},
+    {"action":"plateau","plateau":{"camera":{"nom":"Hélice","position":[57,-114,147],"cible":[0,0,13],"focale":48,"capteur":36,"roulis":0}}}
+  ]
+}

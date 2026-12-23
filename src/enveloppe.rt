@@ -1,0 +1,117 @@
+#![dialect(Rust)]
+
+use crate::croisements::{orient2, orient3, projection};
+use crate::maillage::Point;
+use crate::mesh::Mesh;
+use std::collections::BTreeSet;
+
+// Au sommet minimal en (x,y,z), une arête verticale est déjà une arête d'appui.
+// Sinon, prendre le rayon extrême en (x,y), puis le plus bas sur son plan vertical.
+fn premiere_arete(p: &[Point]) -> usize {
+    let a = p[0];
+    if p[1][..2] == a[..2] {
+        return p.partition_point(|q| q[..2] == a[..2]) - 1;
+    }
+    let mut b = 1;
+    for i in 2..p.len() {
+        let tour = orient2(a,p[b],p[i],[0,1]);
+        if tour < 0 {
+            b = i;
+        } else if tour == 0 {
+            let axe = if p[b][0] != a[0] { 0 } else { 1 };
+            if orient2(a,p[b],p[i],[axe,2]) <= 0 { b = i; }
+        }
+    }
+    b
+}
+
+// Une facette plane se réduit à sa chaîne convexe stricte, sans points d'arête.
+fn contour(p: &[Point], mut plan: Vec<usize>, axes: [usize;2]) -> Vec<usize> {
+    let [x,y] = axes;
+    plan.sort_unstable_by(|&a,&b| p[a][x].total_cmp(&p[b][x])
+        .then_with(|| p[a][y].total_cmp(&p[b][y])));
+    let mut polygone: Vec<usize> = Vec::new();
+    for _ in 0..2 {
+        let debut = polygone.len();
+        for &i in &plan {
+            while polygone.len() >= debut+2 {
+                let n = polygone.len();
+                if orient2(p[polygone[n-2]],p[polygone[n-1]],p[i],axes) > 0 { break; }
+                polygone.pop();
+            }
+            polygone.push(i);
+        }
+        polygone.pop();
+        plan.reverse();
+    }
+    polygone
+}
+
+pub fn enveloppe(a: &Mesh) -> Result<Mesh,String> {
+    if a.vertices.len() > 300_000 || a.faces.len() > 200_000 {
+        return Err("budget de 300 000 sommets ou 200 000 triangles dépassé".into());
+    }
+    if a.vertices.iter().flatten().any(|x| !(x.abs() <= 1e6)) {
+        return Err("coordonnée non finie ou hors limites".into());
+    }
+    let mut p: Vec<Point> = a.vertices.iter().map(|q| q.map(|x| if x == 0. { 0. } else { x })).collect();
+    p.sort_unstable_by(|a,b| a.partial_cmp(b).unwrap());
+    p.dedup();
+    if p.len() < 4 { return Err("enveloppe 3D dégénérée, quatre points distincts requis".into()); }
+    let b = premiere_arete(&p);
+    let temoin = (1..p.len()).find(|&i| [[0,1],[0,2],[1,2]].iter()
+        .any(|&axes| orient2(p[0],p[b],p[i],axes) != 0))
+        .ok_or("enveloppe 3D dégénérée, points colinéaires")?;
+
+    let mut front = BTreeSet::from([(0,b)]);
+    let mut faces = Vec::new();
+    let mut budget = 32_000_000usize;
+    while let Some((u,v)) = front.pop_first() {
+        budget = budget.checked_sub(2*p.len()).ok_or("budget de recherche de l’enveloppe dépassé")?;
+        // Un sommet du triangle initial est toujours hors de cette droite.
+        let mut w = [0,b,temoin].into_iter().find(|&i| [[0,1],[0,2],[1,2]].iter()
+            .any(|&axes| orient2(p[u],p[v],p[i],axes) != 0)).unwrap();
+        let mut epais = false;
+        for (i,&q) in p.iter().enumerate() {
+            let cote = orient3(p[u],p[v],p[w],q);
+            if cote != 0 { epais = true; }
+            if cote < 0 { w = i; }
+        }
+        if !epais { return Err("enveloppe 3D dégénérée, points coplanaires".into()); }
+
+        let mut plan = Vec::new();
+        for (i,&q) in p.iter().enumerate() {
+            match orient3(p[u],p[v],p[w],q) {
+                -1 => return Err("un point dépasse le plan d'appui de l’enveloppe".into()),
+                0 => plan.push(i),
+                _ => {}
+            }
+        }
+        let axes = projection([p[u],p[v],p[w]]);
+        let mut poly = contour(&p,plan,axes);
+        if orient2(p[u],p[v],p[w],axes) < 0 { poly.reverse(); }
+        if poly.len()<3 { return Err("facette d’enveloppe dégénérée".into()); }
+        if faces.len()+poly.len()-2 > 200_000 {
+            return Err("enveloppe au-delà du budget de 200 000 triangles".into());
+        }
+        let premiere = faces.is_empty();
+        for i in 1..poly.len()-1 { faces.push([poly[0],poly[i],poly[i+1]]); }
+        for i in 0..poly.len() {
+            let arete = (poly[i],poly[(i+1)%poly.len()]);
+            if (premiere || arete != (u,v)) && !front.remove(&arete) {
+                front.insert((arete.1,arete.0));
+            }
+        }
+    }
+
+    let mut indices = vec![usize::MAX;p.len()];
+    let mut vertices = Vec::new();
+    for i in faces.iter_mut().flatten() {
+        if indices[*i] == usize::MAX {
+            indices[*i] = vertices.len();
+            vertices.push(p[*i]);
+        }
+        *i = indices[*i];
+    }
+    Ok(Mesh { vertices,faces })
+}

@@ -1,0 +1,92 @@
+#![dialect(Rust)]
+
+use crate::maillage::{self, Point, dot, normal};
+use crate::mesh::Mesh;
+
+// Un compteur distinct par rang et usage rend le tirage indépendant du masque.
+fn tirage(graine: u32, rang: usize, canal: u32) -> f64 {
+    let compteur = 6 * rang as u32 + canal + 1;
+    let mut h = graine ^ compteur.wrapping_mul(0x9e3779b1);
+    h = (h ^ (h >> 16)).wrapping_mul(0x7feb352d);
+    h = (h ^ (h >> 15)).wrapping_mul(0x846ca68b);
+    (h ^ (h >> 16)) as f64 / 4294967296.0
+}
+
+fn unite(p: Point) -> Option<Point> {
+    let maximum = p[0].abs().max(p[1].abs()).max(p[2].abs());
+    if maximum == 0.0 { return None; }
+    let reduit = p.map(|x| x / maximum);
+    let norme = dot(reduit, reduit).sqrt();
+    Some(reduit.map(|x| x / norme))
+}
+
+fn tangente(n: Point, axe: Point) -> Point {
+    let mut travers = normal([0.;3], n, axe);
+    if dot(travers, travers) < 1e-28 {
+        let mut secours = [0.;3];
+        let k = (0..3).min_by(|&a,&b| n[a].abs().total_cmp(&n[b].abs())).unwrap();
+        secours[k] = 1.;
+        travers = normal([0.;3], n, secours);
+    }
+    unite(normal([0.;3], travers, n)).unwrap()
+}
+
+pub fn distribuer(m: &Mesh, champ: &[f64], nombre: usize, graine: u32, axe: Point)
+    -> Result<Vec<f64>,String>
+{
+    if !(1..=20000).contains(&nombre) { return Err("de 1 à 20 000 candidats attendus".into()); }
+    if !champ.is_empty() && (champ.len() != m.vertices.len()
+        || champ.iter().any(|d| !(0.0..=1.0).contains(d))) {
+        return Err("une densité de 0 à 1 par sommet est attendue".into());
+    }
+    if !axe.iter().all(|v| v.is_finite()) { return Err("axe de coiffage non fini".into()); }
+    let axe = unite(axe).ok_or("axe de coiffage nul")?;
+    maillage::verifier(m,false)?;
+
+    let mut sommets = vec![[0.;3];m.vertices.len()];
+    let mut faces = Vec::with_capacity(m.faces.len());
+    let mut cumul = Vec::with_capacity(m.faces.len());
+    let mut total = 0.;
+    for &face in &m.faces {
+        let [a,b,c] = face.map(|i| m.vertices[i]);
+        let n = normal(a,b,c);
+        let longueur = n[0].hypot(n[1]).hypot(n[2]);
+        total += longueur;
+        cumul.push(total);
+        faces.push(n.map(|x| x / longueur));
+        for i in face {
+            for k in 0..3 { sommets[i][k] += n[k]; }
+        }
+    }
+    for n in &mut sommets { *n = unite(*n).unwrap_or([0.;3]); }
+
+    let mut sortie = Vec::with_capacity(nombre*17);
+    for rang in 0..nombre {
+        let r = |canal| tirage(graine,rang,canal);
+        let cible = r(0)*total;
+        let f = cumul.partition_point(|&c| c <= cible).min(cumul.len()-1);
+        let [a,b,c] = m.faces[f];
+        // Replier le carré sur sa diagonale donne un échantillon uniforme du triangle.
+        let (mut u,mut v) = (r(1),r(2));
+        if u+v > 1.0 { u = 1.0-u; v = 1.0-v; }
+        let w = 1.0-u-v;
+        let meler = |x: f64,y: f64,z: f64| w*x+u*y+v*z;
+        let densite = if champ.is_empty() { 1.0 } else {
+            meler(champ[a],champ[b],champ[c]).clamp(0.0,1.0)
+        };
+        if r(3) >= densite { continue; }
+        let point = |liste: &[Point]| -> Point {
+            std::array::from_fn(|k| meler(liste[a][k],liste[b][k],liste[c][k]))
+        };
+        let p = point(&m.vertices);
+        let mut n = unite(point(&sommets)).unwrap_or(faces[f]);
+        let orientation = dot(n,faces[f]);
+        if orientation < 0.0 { n = n.map(|x| -x); }
+        if orientation == 0.0 { n = faces[f]; }
+        let t = tangente(n,axe);
+        sortie.extend([f as f64,w,u,v,p[0],p[1],p[2],n[0],n[1],n[2],
+                       t[0],t[1],t[2],densite,r(4),r(5),rang as f64]);
+    }
+    if sortie.is_empty() { return Err("aucune racine retenue par la densité".into()); }
+    Ok(sortie)
+}

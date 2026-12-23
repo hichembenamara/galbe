@@ -1,0 +1,61 @@
+#![dialect(Rust)]
+
+use std::collections::BTreeMap;
+
+// Une puissance de deux garde les frontières exactes, même pour un pas subnormal.
+fn cote(distance: f64) -> f64 {
+    let bits = distance.to_bits();
+    let exposant = bits & !((1_u64 << 52) - 1);
+    let plancher = if exposant == 0 { 1 << bits.ilog2() } else { exposant };
+    if bits == plancher { distance } else { 2. * f64::from_bits(plancher) }
+}
+
+fn origine(x: f64, pas: f64) -> f64 {
+    let q = x / pas;
+    // Au-delà de 2^52, x est déjà un multiple du pas (même si q déborde).
+    if q.abs() >= (1_u64 << 52) as f64 { x }
+    else if q == 0. && x < 0. { -pas }
+    else { q.floor() * pas }
+}
+
+fn cle(x: f64) -> u64 { if x == 0. { 0 } else { x.to_bits() } }
+
+pub fn filtrer(mut racines: Vec<f64>, distance: f64) -> Result<Vec<f64>,String> {
+    if !(0.0..=1e6).contains(&distance) { return Err("distance attendue de 0 à 1 000 000 mm".into()); }
+    if racines.len()%17 != 0 || !(1..=20000).contains(&(racines.len()/17)) {
+        return Err("de 1 à 20 000 racines de 17 valeurs attendues".into());
+    }
+    let mut precedent = -1.;
+    for r in racines.chunks_exact(17) {
+        if r.iter().any(|v| !v.is_finite()) || r[4..7].iter().any(|v| v.abs() > 1e6) {
+            return Err("racine non finie ou position hors limites".into());
+        }
+        if r[16] <= precedent || r[16] >= 20000. || r[16].fract() != 0. {
+            return Err("rang de racine invalide".into());
+        }
+        precedent = r[16];
+    }
+    if distance == 0. { return Ok(racines); }
+    let pas = cote(distance);
+    let seuil = distance/pas;
+    let mut grille: BTreeMap<[u64;3],Vec<[f64;3]>> = BTreeMap::new();
+    let mut fin = 0;
+    'candidat: for debut in (0..racines.len()).step_by(17) {
+        let p: [f64;3] = racines[debut+4..debut+7].try_into().unwrap();
+        let cellule = p.map(|x| origine(x,pas));
+        let [xs,ys,zs] = cellule.map(|x| [x-pas,x,x+pas].map(cle));
+        for x in xs { for y in ys { for z in zs {
+            if let Some(voisins) = grille.get(&[x,y,z]) {
+                for v in voisins {
+                    let [dx,dy,dz] = std::array::from_fn(|k| (p[k]-v[k])/pas);
+                    if (dx*dx + dy*dy + dz*dz).sqrt() < seuil { continue 'candidat; }
+                }
+            }
+        } } }
+        grille.entry(cellule.map(cle)).or_default().push(p);
+        racines.copy_within(debut..debut+17,fin);
+        fin += 17;
+    }
+    racines.truncate(fin);
+    Ok(racines)
+}

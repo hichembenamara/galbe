@@ -1,0 +1,91 @@
+#![dialect(Rust)]
+
+use crate::maillage::{dot, normal, Point};
+use crate::mesh::Mesh;
+use std::array::from_fn;
+use std::f64::consts::TAU;
+
+fn triplet(r: &[f64], i: usize) -> Point { [r[i], r[i+1], r[i+2]] }
+
+pub fn generer(racines: &[f64], p: [f64;9]) -> Result<Mesh,String> {
+    let [longueur,rayon,pointe,courbure,gravite,variation,bruit,segments,cotes] = p;
+    if !(0.001..=10_000.).contains(&longueur) || !(rayon>0. && rayon<=longueur/2.)
+        || !(0.01..=1.).contains(&pointe) || !(-2.0..=2.).contains(&courbure)
+        || !(-2.0..=2.).contains(&gravite) || !(0.0..=1.).contains(&variation)
+        || !(0.0..=1.).contains(&bruit) || !(1.0..=16.).contains(&segments)
+        || segments.fract()!=0. || !(3.0..=12.).contains(&cotes) || cotes.fract()!=0. {
+        return Err("paramètres de fibre hors limites".into());
+    }
+    let (segments,cotes) = (segments as usize,cotes as usize);
+    let lignes = racines.chunks_exact(17);
+    let nombre = lignes.len();
+    if !(1..=20_000).contains(&nombre) || !lignes.remainder().is_empty() {
+        return Err("1 à 20 000 racines de 17 valeurs attendues".into());
+    }
+    let par_fibre = (segments+1)*cotes;
+    let sommets = nombre*par_fibre;
+    let triangles = nombre*(2*par_fibre-4);
+    if triangles>200_000 || sommets>300_000 {
+        return Err("fibres limitées à 200 000 triangles et 300 000 sommets".into());
+    }
+    let mut dernier_rang = -1.;
+    for (i,r) in lignes.clone().enumerate() {
+        let (n,t) = (triplet(r,7),triplet(r,10));
+        if r.iter().any(|v| !v.is_finite()) || r[0]<0. || r[0].fract()!=0.
+            || r[1..4].iter().any(|v| !(0.0..=1.).contains(v))
+            || (r[1]+r[2]+r[3]-1.).abs()>1e-6
+            || (dot(n,n)-1.).abs()>1e-6 || (dot(t,t)-1.).abs()>1e-6 || dot(n,t).abs()>1e-6
+            || !(r[13]>0. && r[13]<=1.) || !(0.0..1.).contains(&r[14])
+            || !(0.0..1.).contains(&r[15]) || r[16].fract()!=0.
+            || !(0.0..20_000.).contains(&r[16]) || r[16]<=dernier_rang {
+            return Err(format!("racine de fibre {i} invalide"));
+        }
+        dernier_rang = r[16];
+    }
+
+    let cercle: Vec<_> = (0..cotes).map(|j| (TAU*j as f64/cotes as f64).sin_cos()).collect();
+    let mut mesh = Mesh { vertices:Vec::with_capacity(sommets), faces:Vec::with_capacity(triangles) };
+    for r in lignes {
+        let depart = mesh.vertices.len();
+        let (origine,n,t) = (triplet(r,4),triplet(r,7),triplet(r,10));
+        let b = normal([0.;3],n,t);
+        let taille = longueur*(1.+0.35*variation*(2.*r[14]-1.));
+        let (sin,cos) = (TAU*r[15]).sin_cos();
+        let flexion: Point = from_fn(|k| 0.22*courbure*t[k] + 0.10*bruit*(cos*t[k]+sin*b[k])
+            - if k==2 { 0.15*gravite } else { 0. });
+        for i in 0..=segments {
+            let u = i as f64/segments as f64;
+            let centre: Point = from_fn(|k| origine[k]+taille*u*(n[k]+u*flexion[k]));
+            let vitesse: Point = from_fn(|k| n[k]+2.*u*flexion[k]);
+            let norme = dot(vitesse,vitesse).sqrt();
+            let axe = vitesse.map(|v| v/norme);
+            // Transport de la section par la rotation la plus courte de n vers axe.
+            let correction = dot(t,axe)/(1.+dot(n,axe));
+            let x: Point = from_fn(|k| t[k]-correction*(n[k]+axe[k]));
+            let y = normal([0.;3],axe,x);
+            let echelle = rayon*((1.-u) + u*pointe);
+            for &(s,c) in &cercle {
+                mesh.vertices.push(from_fn(|k| centre[k]+echelle*(c*x[k]+s*y[k])));
+            }
+            if i>0 {
+                let base = depart+(i-1)*cotes;
+                for j in 0..cotes {
+                    let (a,b) = (base+j,base+(j+1)%cotes);
+                    mesh.faces.extend([[a,b,b+cotes],[a,b+cotes,a+cotes]]);
+                }
+            }
+        }
+        let fin = depart+segments*cotes;
+        for j in 1..cotes-1 {
+            mesh.faces.extend([[depart,depart+j+1,depart+j],[fin,fin+j,fin+j+1]]);
+        }
+    }
+    for f in &mesh.faces {
+        let [a,b,c] = f.map(|i| mesh.vertices[i]);
+        let aire = normal(a,b,c);
+        if aire==[0.;3] || aire.iter().any(|v| !v.is_finite()) {
+            return Err("fibre aplatie à la précision des coordonnées".into());
+        }
+    }
+    Ok(mesh)
+}

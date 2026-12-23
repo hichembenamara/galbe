@@ -1,0 +1,21 @@
+{
+  "action":"construire",
+  "vue":{"az":0.94,"el":0.69,"zoom":1,"pan":[0,0],"mid":[0,0,1.8],"diam":69,"t":0,"soleil":-65,"largeur":960,"fond":"dark"},
+  "etapes":[
+    {"action":"fabriquer","nom":"Émail · modèle de cuisson","recette":"@ tour 96 0 -2 23 -2 26 -1 26 0 24 1.4 20 2.8 15 3.8 10 4.5 5 4.9 0 5"},
+    {"action":"colorer","objet":1,"nom":"Oxydes","mode":"sommets","rgb":[24,37,77],"touches":[
+      {"centre":[-14,4,3],"rayon":18,"durete":0.28,"rgb":[21,153,159]},
+      {"centre":[-7,1,4],"rayon":13,"durete":0.18,"rgb":[33,207,168]},
+      {"centre":[2,-5,4],"rayon":11,"durete":0.24,"rgb":[71,177,154]},
+      {"centre":[13,-9,3],"rayon":13,"durete":0.22,"rgb":[30,121,152]},
+      {"centre":[10,10,3],"rayon":8,"durete":0.36,"rgb":[230,115,55]},
+      {"centre":[13,13,3],"rayon":5,"durete":0.4,"rgb":[255,190,92]}
+    ]},
+    {"action":"regler","objet":1,"visible":false},
+    {"action":"fabriquer","nom":"Émail · médaillon","recette":"@ tour 52 0 -2 23 -2 26 -1 26 0 24 1.4 20 2.8 15 3.8 10 4.5 5 4.9 0 5"},
+    {"action":"regler","objet":2,"rgb":[255,255,255],"metal":0.21,"rough":0.24},
+    {"action":"transfererCouleur","objet":2,"source":1,"nom":"Émail cuit","ecartMaxMm":0.05},
+    {"action":"fabriquer","nom":"Serti · laiton brossé","recette":"@ tour 96 25.9 -1.3 26.65 -1.15 26.85 -0.75 26.85 0.1 26.65 0.45 26.1 0.45 25.9 0.12 25.9 -1.3"},
+    {"action":"regler","objet":3,"rgb":[202,157,83],"metal":0.78,"rough":0.31}
+  ]
+}

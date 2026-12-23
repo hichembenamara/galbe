@@ -1,0 +1,89 @@
+#![dialect(Rust)]
+
+use crate::{maillage, mesh::Mesh};
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
+
+pub fn distances(a: &Mesh, graines: &[f64]) -> Result<Vec<f64>, String> {
+    maillage::verifier(a, false)?;
+    let n = a.vertices.len();
+    if graines.len() != n || graines.iter().any(|&x| x != 0.0 && x != 1.0) {
+        return Err("un indicateur de graine 0 ou 1 est requis par sommet".into());
+    }
+    if !graines.contains(&1.0) {
+        return Err("au moins une graine est requise".into());
+    }
+
+    let sources = graines.iter().enumerate().filter_map(|(i, &g)| (g == 1.0).then_some(i));
+    Ok(dijkstra(a, sources, None, None))
+}
+
+/// À coût égal, conserve le premier prédécesseur trouvé. La file départage
+/// les sommets de même distance par indice croissant, indépendamment des faces.
+pub fn trajet(a: &Mesh, depart: usize, arrivee: usize) -> Result<(Vec<usize>, f64), String> {
+    maillage::verifier(a, false)?;
+    let n = a.vertices.len();
+    if depart >= n || arrivee >= n || depart == arrivee {
+        return Err("deux indices de sommets valides et distincts sont requis".into());
+    }
+    let mut parents = vec![0; n];
+    let d = dijkstra(a, [depart], Some(arrivee), Some(&mut parents));
+    if d[arrivee] < 0.0 {
+        return Err("aucun trajet entre ces sommets".into());
+    }
+    let mut chemin = vec![arrivee];
+    let mut u = arrivee;
+    while u != depart {
+        u = parents[u];
+        chemin.push(u);
+    }
+    chemin.reverse();
+    Ok((chemin, d[arrivee]))
+}
+
+fn dijkstra(a: &Mesh, sources: impl IntoIterator<Item = usize>, cible: Option<usize>,
+            mut parents: Option<&mut [usize]>) -> Vec<f64> {
+    let n = a.vertices.len();
+    // Deux voisins par coin, y compris aux bords ; au plus six entrées par triangle.
+    let mut debut = vec![0; n + 1];
+    for &v in a.faces.iter().flatten() {
+        debut[v + 1] += 2;
+    }
+    for i in 0..n {
+        debut[i + 1] += debut[i];
+    }
+    let mut prochain = debut[..n].to_vec();
+    let mut voisins = vec![(0, 0.0); debut[n]];
+    for &[i, j, k] in &a.faces {
+        for (u, v) in [(i, j), (j, k), (k, i)] {
+            let [x, y, z] = maillage::sub(a.vertices[u], a.vertices[v]);
+            let longueur = x.hypot(y).hypot(z);
+            for (p, q) in [(u, v), (v, u)] {
+                voisins[prochain[p]] = (q, longueur);
+                prochain[p] += 1;
+            }
+        }
+    }
+
+    let mut d = vec![-1.0; n];
+    let mut file = BinaryHeap::new();
+    for i in sources {
+        d[i] = 0.0;
+        file.push(Reverse((0_u64, i)));
+    }
+    // Pour les distances positives ou nulles, les bits IEEE 754 ont le même ordre.
+    while let Some(Reverse((bits, u))) = file.pop() {
+        let cout = f64::from_bits(bits);
+        if cout != d[u] { continue; }
+        if cible == Some(u) { break; }
+        for &(v, longueur) in &voisins[debut[u]..debut[u + 1]] {
+            let candidat = cout + longueur;
+            if d[v] < 0.0 || candidat < d[v] {
+                d[v] = candidat;
+                if let Some(p) = parents.as_deref_mut() { p[v] = u; }
+                file.push(Reverse((candidat.to_bits(), v)));
+            }
+        }
+    }
+    d
+}

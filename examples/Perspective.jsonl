@@ -1,0 +1,14 @@
+{"id":1,"revision":0,"requete":{"action":"construire","etapes":[{"action":"plateau","plateau":{"camera":{"nom":"Bascule sur la plaque","position":[0,-5,180],"cible":[0,0,3],"focale":55,"capteur":36,"roulis":0,"cles":[{"t":0,"position":[0,-5,180],"cible":[0,0,3],"roulis":0},{"t":1,"position":[1,-57,169],"cible":[1,-1,3],"roulis":3}]},"lumieres":[{"type":"soleil","nom":"Boîte diffuse","position":[-40,20,110],"cible":[0,0,0],"rgb":[255,243,216],"intensite":950}],"environnement":{"rgb":[112,134,157],"intensite":0.65,"sol":true}}}]}}
+{"id":2,"revision":1,"requete":{"action":"rendre","temps":0.0,"nom":"plan-00.png","vue":"camera","largeur":256,"echantillons":4}}
+{"id":3,"revision":1,"requete":{"action":"rendre","temps":0.0909091,"nom":"plan-01.png","vue":"camera","largeur":256,"echantillons":4}}
+{"id":4,"revision":1,"requete":{"action":"rendre","temps":0.1818182,"nom":"plan-02.png","vue":"camera","largeur":256,"echantillons":4}}
+{"id":5,"revision":1,"requete":{"action":"rendre","temps":0.2727273,"nom":"plan-03.png","vue":"camera","largeur":256,"echantillons":4}}
+{"id":6,"revision":1,"requete":{"action":"rendre","temps":0.3636364,"nom":"plan-04.png","vue":"camera","largeur":256,"echantillons":4}}
+{"id":7,"revision":1,"requete":{"action":"rendre","temps":0.4545455,"nom":"plan-05.png","vue":"camera","largeur":256,"echantillons":4}}
+{"id":8,"revision":1,"requete":{"action":"rendre","temps":0.5454545,"nom":"plan-06.png","vue":"camera","largeur":256,"echantillons":4}}
+{"id":9,"revision":1,"requete":{"action":"rendre","temps":0.6363636,"nom":"plan-07.png","vue":"camera","largeur":256,"echantillons":4}}
+{"id":10,"revision":1,"requete":{"action":"rendre","temps":0.7272727,"nom":"plan-08.png","vue":"camera","largeur":256,"echantillons":4}}
+{"id":11,"revision":1,"requete":{"action":"rendre","temps":0.8181818,"nom":"plan-09.png","vue":"camera","largeur":256,"echantillons":4}}
+{"id":12,"revision":1,"requete":{"action":"rendre","temps":0.9090909,"nom":"plan-10.png","vue":"camera","largeur":256,"echantillons":4}}
+{"id":13,"revision":1,"requete":{"action":"rendre","temps":1.0,"nom":"plan-11.png","vue":"camera","largeur":256,"echantillons":4}}
+{"id":14,"revision":1,"requete":{"action":"suivreImages","images":["plan-00.png","plan-01.png","plan-02.png","plan-03.png","plan-04.png","plan-05.png","plan-06.png","plan-07.png","plan-08.png","plan-09.png","plan-10.png","plan-11.png"],"points":[[75,65],[179,65],[75,129],[179,129],[31,38],[221,33],[32,159]],"rayon":8,"recherche":6,"seuil":0.78,"minInliers":5,"tolerancePx":1.5,"fps":12,"nom":"Perspective.apng","modele":"perspective"}}

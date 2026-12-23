@@ -1,0 +1,12 @@
+{
+  "action":"construire",
+  "etapes":[
+    {"action":"dupliquer","objet":1,"nom":"Main cible"},
+    {"action":"retirerMouvement","objet":2},
+    {"action":"retirerForme","objet":2,"nom":"Éminence thénar"},
+    {"action":"regler","objet":2,"p":[160,0,0],"rgb":[32,151,154],"metal":0.18,"rough":0.28},
+    {"action":"appliquerPrise","objet":2,"source":1,"nom":"Cueillir","fin":2.4,"cadence":30,"attendu":21,"contacts":["Pouce · distal","Index · distal","Majeur · distal","Annulaire · distal","Auriculaire · distal"],"maxMm":0.3,"maxDeg":0.3},
+    {"action":"plateau","plateau":{"camera":{"nom":"Duo","position":[92,-155,485],"cible":[64,40,16],"focale":45,"capteur":36,"roulis":-2}}},
+    {"action":"cadrerCamera","largeur":928,"margePx":35,"temps":[0,0.3,0.6,0.9,1.15,1.4,1.7,2,2.2,2.4]}
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "action":"construire",
+  "vue":{"az":0.52,"el":0.32,"zoom":1,"pan":[0,0],"mid":[-1,0,0],"diam":101,"t":0,"soleil":-72,"largeur":960,"fond":"dark"},
+  "etapes":[
+    {"action":"fabriquer","nom":"Membrane · méridienne","recette":"@ tour 48 0 -30 8 -30 8.3 -29 8.3 -28 8.6 -27.6 10.7 -26.9 11 -26.4 11 -25.7 10.6 -25.2 8.6 -24.3 8.3 -24 8.3 -23 8.6 -22.6 10.7 -21.9 11 -21.4 11 -20.7 10.6 -20.2 8.6 -19.3 8.3 -19 8.3 -18 8.6 -17.6 10.7 -16.9 11 -16.4 11 -15.7 10.6 -15.2 8.6 -14.3 8.3 -14 8.3 -13 8.6 -12.6 10.7 -11.9 11 -11.4 11 -10.7 10.6 -10.2 8.6 -9.3 8.3 -9 8.3 -8 8.6 -7.6 10.7 -6.9 11 -6.4 11 -5.7 10.6 -5.2 8.6 -4.3 8.3 -4 8.3 -3 8.6 -2.6 10.7 -1.9 11 -1.4 11 -0.7 10.6 -0.2 8.6 0.7 8.3 1 8.3 2 8.6 2.4 10.7 3.1 11 3.6 11 4.3 10.6 4.8 8.6 5.7 8.3 6 8.3 7 8.6 7.4 10.7 8.1 11 8.6 11 9.3 10.6 9.8 8.6 10.7 8.3 11 8.3 12 8.6 12.4 10.7 13.1 11 13.6 11 14.3 10.6 14.8 8.6 15.7 8.3 16 8.3 17 8.6 17.4 10.7 18.1 11 18.6 11 19.3 10.6 19.8 8.6 20.7 8.3 21 8.3 22 8.6 22.4 10.7 23.1 11 23.6 11 24.3 10.6 24.8 8.6 25.7 8.3 26 8.3 29 8 30 0 30"},
+    {"action":"regler","objet":1,"rgb":[255,255,255],"metal":0.52,"rough":0.38},
+    {"action":"projeterUV","objet":1,"mode":"cylindre"},
+    {"action":"champ","objet":1,"nom":"Cretes","source":{"type":"courbure"},"plage":[0.06,0.53],"profil":"lisse","selection":{"nom":"Sommets des plis","seuil":0.75},"attendu":1056},
+    {"action":"colorer","objet":1,"mode":"sommets","nom":"Patine","rgb":[14,35,46],"masque":"Cretes","touches":[{"centre":[0,0,0],"rayon":42,"durete":1,"rgb":[48,155,164]}]},
+    {"action":"cintrer","objet":1,"axe":"z","points":[[-21,0,-18],[-21,0,2.98682],[-3.98682,0,20],[17,0,20]],"orientation":[1,0,0],"limiteMm":25.1},
+    {"action":"fabriquer","nom":"Pied · collier","recette":"@ tour 72 7.3 -0.5 9.4 -0.5 10 0.1 10 1.4 11.6 1.9 12 2.4 12 7.2 11.2 8 9.4 8 9.4 9 7.3 9 7.3 -0.5"},
+    {"action":"regler","objet":2,"rgb":[232,161,75],"metal":0.72,"rough":0.3,"p":[-21,0,-18],"r":[180,0,0]},
+    {"action":"fabriquer","nom":"Pied · gorge","recette":"@ tour 72 10.5 3.2 12.12 3.2 12.12 6.55 10.5 6.55 10.5 3.2"},
+    {"action":"regler","objet":3,"rgb":[21,32,41],"metal":0.33,"rough":0.41,"p":[-21,0,-18],"r":[180,0,0]},
+    {"action":"fabriquer","nom":"Pied · jonc","recette":"@ tour 72 11.7 4.65 12.2 4.65 12.2 5.1 11.7 5.1 11.7 4.65"},
+    {"action":"regler","objet":4,"rgb":[232,161,75],"metal":0.72,"rough":0.3,"p":[-21,0,-18],"r":[180,0,0]},
+    {"action":"fabriquer","nom":"Pied · embout","recette":"@ tour 72 6.7 7 9 7 9 12 8.4 12.6 7.1 12.6 6.7 12.2 6.7 7"},
+    {"action":"regler","objet":5,"rgb":[139,158,174],"metal":0.85,"rough":0.25,"p":[-21,0,-18],"r":[180,0,0]},
+    {"action":"fabriquer","nom":"Pied · obturateur","recette":"@ tour 72 0 0 7.5 0 7.5 7.1 0 7.1"},
+    {"action":"regler","objet":6,"rgb":[21,32,41],"metal":0.25,"rough":0.5,"p":[-21,0,-18],"r":[180,0,0]},
+    {"action":"fabriquer","nom":"Sortie · collier","recette":"@ tour 72 7.3 -0.5 9.4 -0.5 10 0.1 10 1.4 11.6 1.9 12 2.4 12 7.2 11.2 8 9.4 8 9.4 9 7.3 9 7.3 -0.5"},
+    {"action":"regler","objet":7,"rgb":[232,161,75],"metal":0.72,"rough":0.3,"p":[17,0,20],"r":[0,90,0]},
+    {"action":"fabriquer","nom":"Sortie · gorge","recette":"@ tour 72 10.5 3.2 12.12 3.2 12.12 6.55 10.5 6.55 10.5 3.2"},
+    {"action":"regler","objet":8,"rgb":[21,32,41],"metal":0.33,"rough":0.41,"p":[17,0,20],"r":[0,90,0]},
+    {"action":"fabriquer","nom":"Sortie · jonc","recette":"@ tour 72 11.7 4.65 12.2 4.65 12.2 5.1 11.7 5.1 11.7 4.65"},
+    {"action":"regler","objet":9,"rgb":[232,161,75],"metal":0.72,"rough":0.3,"p":[17,0,20],"r":[0,90,0]},
+    {"action":"fabriquer","nom":"Sortie · embout","recette":"@ tour 72 6.7 7 9 7 9 12 8.4 12.6 7.1 12.6 6.7 12.2 6.7 7"},
+    {"action":"regler","objet":10,"rgb":[139,158,174],"metal":0.85,"rough":0.25,"p":[17,0,20],"r":[0,90,0]},
+    {"action":"fabriquer","nom":"Sortie · obturateur","recette":"@ tour 72 0 0 7.5 0 7.5 7.1 0 7.1"},
+    {"action":"regler","objet":11,"rgb":[21,32,41],"metal":0.25,"rough":0.5,"p":[17,0,20],"r":[0,90,0]},
+    {"action":"plateau","plateau":{"camera":{"nom":"Objectif","position":[78,-126,47],"cible":[-1,0,0],"focale":53,"capteur":36,"roulis":0}}}
+  ]
+}

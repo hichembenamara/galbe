@@ -1,0 +1,229 @@
+#![dialect(Rust)]
+
+use crate::mesh::Mesh;
+
+type Point = [f64; 3];
+const MAX_FACES: usize = 200_000;
+const DEAD: usize = usize::MAX;
+
+fn sub(a: Point, b: Point) -> Point { std::array::from_fn(|i| a[i] - b[i]) }
+fn dot(a: Point, b: Point) -> f64 { a[0]*b[0] + a[1]*b[1] + a[2]*b[2] }
+fn cross(a: Point, b: Point) -> Point {
+    [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]]
+}
+
+fn normal([a,b,c]: [Point; 3]) -> Point { cross(sub(b,a), sub(c,a)) }
+
+// Store each sum of squared plane distances relative to its current vertex.
+// Translation preserves precision even for a small object far from the origin.
+#[derive(Clone, Copy, Default)]
+struct Quadric { matrix: [f64; 6], linear: Point, constant: f64 }
+
+impl Quadric {
+    fn plane(&mut self, [x,y,z]: Point) {
+        for (sum, v) in self.matrix.iter_mut().zip([x*x,x*y,x*z,y*y,y*z,z*z]) {
+            *sum += v;
+        }
+    }
+
+    fn product(&self, [x,y,z]: Point) -> Point {
+        let [a,b,c,d,e,f] = self.matrix;
+        [a*x+b*y+c*z, b*x+d*y+e*z, c*x+e*y+f*z]
+    }
+
+    fn translated(&self, by: Point) -> Self {
+        let m = self.product(by);
+        Self {
+            matrix: self.matrix,
+            linear: std::array::from_fn(|i| self.linear[i] + m[i]),
+            constant: self.constant + 2.0*dot(self.linear, by) + dot(by,m),
+        }
+    }
+
+    fn add(self, b: Self) -> Self {
+        Self {
+            matrix: std::array::from_fn(|i| self.matrix[i] + b.matrix[i]),
+            linear: std::array::from_fn(|i| self.linear[i] + b.linear[i]),
+            constant: self.constant + b.constant,
+        }
+    }
+}
+
+struct Candidate { a: usize, b: usize, pos: Point, cost: f64, length2: f64 }
+
+fn candidate(a: usize, b: usize, points: &[Point], quadrics: &[Quadric], pinned: &[bool]) -> Option<Candidate> {
+    if pinned[a] && pinned[b] { return None; }
+    let e = sub(points[b], points[a]);
+    let length2 = dot(e,e);
+    let (qa, qb) = (&quadrics[a], &quadrics[b]);
+    let aa = dot(e,qa.product(e)).max(0.0);
+    let bb = dot(e,qb.product(e)).max(0.0);
+    let la = dot(qa.linear,e);
+    let lb = dot(qb.linear,e);
+    // Minimise the combined quadric along the segment, including both endpoints.
+    let t = if pinned[a] { 0.0 } else if pinned[b] { 1.0 }
+        else if aa + bb > 1e-14 * length2 { ((bb - la - lb) / (aa + bb)).clamp(0.0,1.0) }
+        else { 0.5 };
+    let mut pos = if t == 0.0 { points[a] } else if t == 1.0 { points[b] }
+        else { std::array::from_fn(|i| points[a][i]+t*e[i]) };
+    if !pinned[a] && !pinned[b] {
+        let q = qa.add(*qb);
+        let [xx,xy,xz,yy,yz,zz] = q.matrix;
+        let (r,s,u) = ([xx,xy,xz],[xy,yy,yz],[xz,yz,zz]);
+        let adj = [cross(s,u),cross(u,r),cross(r,s)];
+        let det = dot(r,adj[0]);
+        let trace = xx+yy+zz;
+        // A well-constrained minimum can preserve curvature outside the segment.
+        // Fall back to the segment for flat patches, long excursions or nearly singular fits.
+        if det > 1e-12*trace*trace*trace {
+            let rhs = sub(qb.product(e),q.linear);
+            let optimum = adj.map(|row| dot(row,rhs)/det);
+            let delta = sub(optimum,e.map(|x| t*x));
+            if dot(delta,delta) <= 0.25*length2 {
+                pos = std::array::from_fn(|i| points[a][i]+optimum[i]);
+            }
+        }
+    }
+    let cost = qa.translated(sub(pos,points[a])).constant + qb.translated(sub(pos,points[b])).constant;
+    if !cost.is_finite() { return None; }
+    Some(Candidate { a,b,pos,cost:cost.max(0.0),length2 })
+}
+
+fn reshape_ok(old: [Point; 3], new: [Point; 3], original_normal: Point) -> bool {
+    let n = normal(new);
+    let old_n = normal(old);
+    let area2 = dot(n,n);
+    let old_area2 = dot(old_n,old_n);
+    let longest2 = |p: [Point; 3]| {
+        let [x,y,z] = [sub(p[1],p[0]),sub(p[2],p[1]),sub(p[0],p[2])];
+        dot(x,x).max(dot(y,y)).max(dot(z,z))
+    };
+    let aspect = area2.sqrt() / longest2(new);
+    let old_aspect = old_area2.sqrt() / longest2(old);
+    area2 > old_area2*1e-12 && aspect >= (0.5*old_aspect).clamp(1e-8,0.025)
+        && dot(n,old_n) > 0.1 * (old_area2*area2).sqrt()
+        && dot(n,original_normal) > 0.1 * area2.sqrt()
+}
+
+pub fn reduire(mesh: &Mesh, cible: usize, angle: f64) -> Result<Mesh,String> {
+    let count = mesh.faces.len();
+    let nv = mesh.vertices.len();
+    if !(4..=MAX_FACES).contains(&count) || !(4..=3*count).contains(&nv) {
+        return Err("Maillage hors limites (4 à 200000 triangles)".into());
+    }
+    if !(4..=count).contains(&cible) || !(angle > 0.0 && angle <= 180.0) {
+        return Err("Cible ou angle de protection hors limites".into());
+    }
+    let mut points = mesh.vertices.clone();
+    if points.iter().flatten().any(|x| !x.is_finite()) { return Err("Sommet non fini".into()); }
+    let mut faces = mesh.faces.clone();
+    let mut quadrics = vec![Quadric::default(); nv];
+    let mut normals = Vec::with_capacity(count);
+    let mut edges = Vec::with_capacity(3*count);
+    for (f, &tri) in faces.iter().enumerate() {
+        if tri.iter().any(|&v| v >= nv) { return Err("Indice de sommet invalide".into()); }
+        let n = normal(tri.map(|v| points[v]));
+        let area = dot(n,n).sqrt();
+        if !(area.is_finite() && area > 0.0) { return Err("Triangle dégénéré".into()); }
+        let unit = n.map(|x| x/area);
+        normals.push(unit);
+        for k in 0..3 {
+            let (a,b) = (tri[k],tri[(k+1)%3]);
+            quadrics[a].plane(unit);
+            edges.push((a.min(b),a.max(b),a > b,f));
+        }
+    }
+    edges.sort_unstable();
+    let mut pinned = vec![false; nv];
+    let cos = angle.to_radians().cos();
+    let mut previous = None;
+    for pair in edges.chunks(2) {
+        let [(a,b,false,f),(c,d,true,g)] = *pair else {
+            return Err("Arête ouverte, non-manifold ou mal orientée".into());
+        };
+        if (a,b) != (c,d) || previous == Some((a,b)) {
+            return Err("Arête ouverte ou non-manifold".into());
+        }
+        previous = Some((a,b));
+        let d = dot(normals[f],normals[g]);
+        if angle < 180.0 && d < 1.0-1e-14 && d <= cos+1e-14 {
+            pinned[a] = true;
+            pinned[b] = true;
+        }
+    }
+    drop(edges);
+
+    let mut around = vec![Vec::new(); nv];
+    let mut touched = vec![0; nv];
+    let mut mark = vec![0; nv];
+    let mut epoch = 0u32;
+    let mut candidates = Vec::with_capacity(count*3/2);
+    let mut remaining = count;
+    let target = cible.next_multiple_of(2);
+    // Disjoint one-rings let us sort once per sweep; rebuild adjacency before reusing a ring.
+    // shortcut: 64 sweeps and 512 incident faces bound pathological fans; revisit for larger budgets.
+    for sweep in 1..=64 {
+        if remaining <= target { break; }
+        for ring in &mut around { ring.clear(); }
+        candidates.clear();
+        for (f, &tri) in faces.iter().enumerate() {
+            if tri[0] == DEAD { continue; }
+            for k in 0..3 {
+                let (a,b) = (tri[k],tri[(k+1)%3]);
+                around[a].push(f);
+                if a < b {
+                    if let Some(edge) = candidate(a,b,&points,&quadrics,&pinned) {
+                        candidates.push(edge);
+                    }
+                }
+            }
+        }
+        candidates.sort_unstable_by(|x,y| x.cost.total_cmp(&y.cost)
+            .then_with(|| x.length2.total_cmp(&y.length2)).then_with(|| (x.a,x.b).cmp(&(y.a,y.b))));
+        let before = remaining;
+        for edge in &candidates {
+            let (a,b) = (edge.a,edge.b);
+            if touched[a] == sweep || touched[b] == sweep { continue; }
+            let degree_sum = around[a].len() + around[b].len();
+            if !(7..=512).contains(&degree_sum) { continue; }
+            epoch += 1;
+            for &f in &around[a] { for v in faces[f] { mark[v] = epoch; } }
+            // On an oriented closed surface each neighbour occurs once after b.
+            let shared = around[b].iter().filter(|&&f| {
+                let [x,y,z] = faces[f];
+                let next = if x == b { y } else if y == b { z } else { x };
+                next != a && mark[next] == epoch
+            }).count();
+            if shared != 2 { continue; }
+            let pos = edge.pos;
+            let safe = around[a].iter().chain(&around[b]).all(|&f| {
+                let tri = faces[f];
+                (tri.contains(&a) && tri.contains(&b)) || reshape_ok(tri.map(|v| points[v]),
+                    tri.map(|v| if v == a || v == b { pos } else { points[v] }), normals[f])
+            });
+            if !safe { continue; }
+            for &f in &around[a] { for v in faces[f] { touched[v] = sweep; } }
+            for &f in &around[b] {
+                let tri = faces[f];
+                for v in tri { touched[v] = sweep; }
+                faces[f] = if tri.contains(&a) { [DEAD;3] } else { tri.map(|v| if v == b { a } else { v }) };
+            }
+            quadrics[a] = quadrics[a].translated(sub(pos,points[a])).add(quadrics[b].translated(sub(pos,points[b])));
+            pinned[a] |= pinned[b];
+            points[a] = pos;
+            remaining -= 2;
+            if remaining <= target { break; }
+        }
+        if before == remaining { break; }
+    }
+
+    faces.retain(|f| f[0] != DEAD);
+    let mut remap = vec![DEAD; nv];
+    for tri in &faces { for &v in tri { remap[v] = 0; } }
+    let mut vertices = Vec::new();
+    for (v,p) in points.into_iter().enumerate() {
+        if remap[v] != DEAD { remap[v] = vertices.len(); vertices.push(p); }
+    }
+    for tri in &mut faces { *tri = tri.map(|v| remap[v]); }
+    Ok(Mesh { vertices, faces })
+}

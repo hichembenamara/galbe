@@ -1,0 +1,152 @@
+#![dialect(Rust)]
+
+type Point = [f64; 3];
+
+fn positions_valides(pos: &[Point]) -> bool {
+    (1..=300_000).contains(&pos.len()) && pos.iter().flatten().all(|x| x.abs() <= 1e6)
+}
+
+fn norme([x,y,z]: Point) -> f64 {
+    x.hypot(y).hypot(z)
+}
+
+pub fn enveloppes(pos: &[Point], os: &[[f64;7]], exposant: f64)
+    -> Result<(Vec<[u8;4]>, Vec<[f32;4]>), String>
+{
+    if !positions_valides(pos) || !(1..=64).contains(&os.len()) || !(1.0..=16.0).contains(&exposant) {
+        return Err("positions, nombre d’os ou exposant invalides".into());
+    }
+    let mut segments = Vec::with_capacity(os.len());
+    for &[x,y,z,u,v,w,rayon] in os {
+        let tete = [x,y,z];
+        let queue = [u,v,w];
+        if !tete.iter().chain(&queue).all(|c| c.abs() <= 1e6) || !(rayon.is_finite() && rayon > 0.) {
+            return Err("coordonnées ou rayon d’os invalides".into());
+        }
+        let axe = [u-x,v-y,w-z];
+        let echelle = axe.iter().map(|x| x.abs()).fold(0., f64::max);
+        if echelle == 0. { return Err("os de longueur nulle".into()); }
+        let axe = axe.map(|c| c/echelle);
+        let carre = axe.iter().map(|c| c*c).sum::<f64>();
+        segments.push((tete, queue, axe, echelle, carre, rayon));
+    }
+    let mut indices = Vec::with_capacity(pos.len());
+    let mut poids = Vec::with_capacity(pos.len());
+    for &p in pos {
+        let mut meilleurs = [f64::INFINITY;4];
+        let mut ids = [0;4];
+        for (i,&(tete,queue,axe,echelle,carre,rayon)) in segments.iter().enumerate() {
+            let delta: Point = std::array::from_fn(|k| p[k]-tete[k]);
+            let projection = delta.iter().zip(axe).map(|(d,a)| d*a).sum::<f64>() / carre;
+            let ecart = if projection <= 0. { delta } else if projection >= echelle {
+                std::array::from_fn(|k| p[k]-queue[k])
+            } else {
+                std::array::from_fn(|k| delta[k]-projection*axe[k])
+            };
+            let distance = norme(ecart);
+            let rapport = distance/rayon;
+            // Le logarithme conserve le classement même avec un rayon subnormal.
+            let cout = if rapport.is_finite() { rapport.ln_1p() } else { distance.ln()-rayon.ln() };
+            if let Some(j) = meilleurs.iter().position(|&s| cout < s) {
+                meilleurs.copy_within(j..3,j+1);
+                ids.copy_within(j..3,j+1);
+                meilleurs[j] = cout;
+                ids[j] = i as u8;
+            }
+        }
+        let valeurs = meilleurs.map(|c| ((meilleurs[0]-c)*exposant).exp());
+        let somme: f64 = valeurs.iter().sum();
+        let normalises = valeurs.map(|v| (v/somme) as f32);
+        for k in 0..4 {
+            if normalises[k] == 0. { ids[k] = 0; }
+        }
+        indices.push(ids);
+        poids.push(normalises);
+    }
+    Ok((indices,poids))
+}
+
+pub fn deformer(pos: &[Point], indices: &[[u8;4]], poids: &[[f32;4]], matrices: &[[f64;12]])
+    -> Result<Vec<Point>, String>
+{
+    if !positions_valides(pos) || pos.len()!=indices.len() || pos.len()!=poids.len()
+        || !(1..=64).contains(&matrices.len()) || !matrices.iter().flatten().all(|x| x.is_finite()) {
+        return Err("positions, influences ou matrices invalides".into());
+    }
+    let mut resultat = Vec::with_capacity(pos.len());
+    for ((&p,ids),ws) in pos.iter().zip(indices).zip(poids) {
+        let mut somme = 0.;
+        let mut mouvement = [0.;3];
+        let mut vus = 0u64;
+        for (&id,&w) in ids.iter().zip(ws) {
+            if w == 0. && id == 0 { continue; }
+            if !(w.is_finite() && w > 0.) || id as usize >= matrices.len() || vus & (1u64<<id) != 0 {
+                return Err("indice ou poids d’influence invalide".into());
+            }
+            vus |= 1u64<<id;
+            let m = &matrices[id as usize];
+            for (k,ligne) in m.chunks_exact(4).enumerate() {
+                let mut d = ligne[3];
+                for j in 0..3 {
+                    d += (ligne[j]-f64::from(j == k))*p[j];
+                }
+                mouvement[k] += f64::from(w)*d;
+            }
+            somme += f64::from(w);
+        }
+        if (somme-1.).abs() > 1e-5 { return Err("somme des poids invalide".into()); }
+        let point: Point = std::array::from_fn(|k| p[k]+mouvement[k]/somme);
+        if !point.iter().all(|x| x.abs() <= 1e6) { return Err("sommet déformé hors limites".into()); }
+        resultat.push(point);
+    }
+    Ok(resultat)
+}
+
+// Les clés arrivent une par une : leur ordre est celui des poids de l'animation.
+#[derive(Default)]
+pub struct MelangeFormes {
+    pub points: Vec<Point>,
+    mouvement: Vec<Point>,
+    nombre: usize,
+}
+
+impl MelangeFormes {
+    pub fn ajouter(&mut self, indices: &[u32], delta: &[Point], poids: f64) -> Result<(), String> {
+        if self.nombre == 0 && !positions_valides(&self.points) {
+            return Err("positions de base invalides".into());
+        }
+        if self.nombre >= 8 || !(0.0..=1.0).contains(&poids) || indices.is_empty()
+            || indices.len() > self.points.len() || indices.len() != delta.len() {
+            return Err("taille ou poids de forme invalide".into());
+        }
+        let mut vus = vec![false;self.points.len()];
+        for (&i,d) in indices.iter().zip(delta) {
+            let marque = vus.get_mut(i as usize).ok_or("indice de forme hors limites")?;
+            if *marque || !d.iter().all(|v| v.abs() <= 1e6) {
+                return Err("indice répété ou delta de forme invalide".into());
+            }
+            *marque = true;
+        }
+        if poids != 0. {
+            if self.mouvement.is_empty() { self.mouvement.resize(self.points.len(),[0.;3]); }
+            for (&i,d) in indices.iter().zip(delta) {
+                let p = &mut self.mouvement[i as usize];
+                for k in 0..3 { p[k] += poids*d[k]; }
+            }
+        }
+        self.nombre += 1;
+        Ok(())
+    }
+
+    pub fn resultat(mut self) -> Result<Vec<Point>, String> {
+        for (p,d) in self.points.iter_mut().zip(self.mouvement) {
+            for k in 0..3 {
+                if d[k] != 0. { p[k] += d[k]; }
+            }
+        }
+        if self.nombre == 0 || !positions_valides(&self.points) {
+            return Err("forme absente ou sommet déformé hors limites".into());
+        }
+        Ok(self.points)
+    }
+}

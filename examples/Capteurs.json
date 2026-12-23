@@ -1,0 +1,11 @@
+{
+  "action":"construire",
+  "etapes":[
+    {"action":"regler","objet":1,"rgb":[26,103,116],"metal":0.24,"rough":0.39},
+    {"action":"attribuer","objet":1,"nom":"Paume","mode":"sommets","type":"selection","zone":{"min":[-120,0.0001,5.0001],"max":[120,200,100]},"valeur":true},
+    {"action":"fabriquer","nom":"Capsule de cuivre","recette":"@ tour 24 0 -0.65 2.85 -0.65 3.35 -0.22 3.35 0.3 2.98 0.8 2.5 0.8 2.45 0.47 2.18 0.42 2.04 0.81 1.65 1.18 0 1.35"},
+    {"action":"regler","objet":2,"rgb":[255,173,68],"metal":0.69,"rough":0.25,"visible":false},
+    {"action":"garnir","type":"instances","nom":"Capteur","objet":1,"modele":2,"densite":"Paume","nombre":95,"graine":98,"attendu":29,"suivi":{"duree":2.4,"cadence":30,"toleranceMm":0.2}},
+    {"action":"plateau","plateau":{"camera":{"nom":"Paume","position":[260,205,296],"cible":[-10,52,16],"focale":51,"capteur":36,"roulis":-11}}}
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "action":"construire",
+  "vue":{"az":0.72,"el":0.62,"zoom":0.94,"pan":[0,0],"mid":[0,0,0],"diam":102,"t":0,"soleil":-72,"largeur":960,"fond":"dark"},
+  "etapes":[
+    {"action":"graphe","parametres":{"pales":{"type":"entier","min":6,"max":24,"defaut":12}},"valeurs":{"pales":12},"noeuds":[
+      {"id":"moyeu","type":"recette","nom":"Moyeu","recette":"@ tour 64 0 -7 6.5 -7 7.5 -6 7.5 4 6.5 6 0 6","rgb":[34,53,69],"metal":0.72,"rough":0.3},
+      {"id":"capot","type":"recette","nom":"Capot","recette":"@ sections 48 0 0 6 5.8 5.8 0 0 6.6 6.2 6.2 0 0 7.7 5.7 5.7 0 0 8.5 0.2 0.2","rgb":[192,207,214],"metal":0.78,"rough":0.24},
+      {"id":"bague","type":"recette","nom":"Bague","recette":"@ tour 64 42.8 -1.6 43.8 -1.6 45.4 -0.8 45.4 0.8 43.8 1.6 42.8 1.6 42.8 -1.6","rgb":[185,101,55],"metal":0.64,"rough":0.28},
+      {"id":"pale","type":"recette","nom":"Pale","recette":"@ extrude 2.4 7.5 -0.55 9.5 -1.55 17 -2.7 27 -3.55 37 -3.7 41 -2.8 42 -1.55 38 -1.7 28 -1.45 18 -0.4 10 0.55 7.5 0.55\n! deplacer 0 0 -1.2","rgb":[111,151,167],"metal":0.68,"rough":0.27},
+      {"id":"roue","type":"radial","entree":"pale","nombre":"$pales"},
+      {"id":"total","type":"assembler","entrees":["moyeu","capot","bague","roue"]}
+    ],"sortie":"total"}
+  ]
+}

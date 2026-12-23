@@ -1,0 +1,7 @@
+{"id":"creation","revision":0,"requete":{"action":"construire","vue":{"az":0.3,"el":0.32,"zoom":1,"pan":[0,0],"mid":[20,0,7],"diam":48,"t":1,"soleil":-72,"largeur":512,"fond":"dark"},"etapes":[{"action":"fabriquer","nom":"Balise","recette":"@ sections 24 0 0 -7 2 2 0 0 -5 3.2 3.2 0 0 2 3 3 0 0 7 0.6 0.6\n! tourner 0 90 0"},{"action":"regler","objet":1,"rgb":[255,126,37],"metal":0.54,"rough":0.27},{"action":"trajectoire","objet":1,"points":[[0,0,0],[4,0,22],[36,0,22],[40,0,0]],"duree":2,"cadence":30,"orienter":true},{"action":"fabriquer","nom":"Guide","recette":"@ bezier 0.25 8 36 0 0 0 4 0 22 36 0 22 40 0 0"},{"action":"regler","objet":2,"rgb":[158,194,225],"metal":0.72,"rough":0.21}]},"controles":[{"action":"mesurer","temps":1,"ferme":true,"maxTriangles":1500}]}
+{"id":"galbescene","revision":1,"requete":{"action":"exporter","nom":"Balise.galbescene"}}
+{"id":"glb","revision":1,"requete":{"action":"exporter","nom":"Balise.glb"}}
+{"id":"obj","revision":1,"requete":{"action":"exporter","nom":"Balise.obj"}}
+{"id":"stl","revision":1,"requete":{"action":"exporter","nom":"Balise.stl"}}
+{"id":"image","revision":1,"requete":{"action":"rendre","nom":"Balise.png","largeur":320,"echantillons":4}}
+{"id":"film","revision":1,"requete":{"action":"rendre","nom":"Balise.apng","largeur":224,"echantillons":1,"debut":0,"fin":2,"fps":12}}

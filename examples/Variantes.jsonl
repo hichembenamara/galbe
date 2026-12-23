@@ -1,0 +1,6 @@
+{"id":"essai","revision":0,"requete":{"action":"simuler","operation":"construire","etapes":[{"action":"regenerer","objet":1,"valeurs":{"pales":6}}]},"controles":[{"action":"mesurer","ferme":true,"maxTriangles":2800}]}
+{"id":"six","revision":0,"requete":{"action":"construire","etapes":[{"action":"regenerer","objet":1,"valeurs":{"pales":6}}]},"controles":[{"action":"mesurer","ferme":true,"maxTriangles":2800}]}
+{"id":"glb6","revision":1,"requete":{"action":"exporter","nom":"Helice-6.glb"}}
+{"id":"vingt-quatre","revision":1,"requete":{"action":"construire","etapes":[{"action":"regenerer","objet":1,"valeurs":{"pales":24}}]},"controles":[{"action":"mesurer","ferme":true,"maxTriangles":2800}]}
+{"id":"projet24","revision":2,"requete":{"action":"exporter","nom":"Helice-24.galbescene"}}
+{"id":"glb24","revision":2,"requete":{"action":"exporter","nom":"Helice-24.glb"}}

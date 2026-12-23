@@ -1,0 +1,29 @@
+{
+  "action":"construire",
+  "etapes":[
+    {"action":"fabriquer","nom":"Banc optique · émail pétrole","recette":"@ extrude 4 -46 -23 -40 -29 40 -29 46 -23 46 23 40 29 -40 29 -46 23"},
+    {"action":"regler","objet":1,"rgb":[21,60,67],"metal":0.28,"rough":0.38},
+    {"action":"fabriquer","nom":"Cadre fraisé · laiton","recette":"@ tube .72 10 -41 -23 4.3 41 -23 4.3 42 -22 4.3 42 22 4.3 41 23 4.3 -41 23 4.3 -42 22 4.3 -42 -22 4.3 -41 -23 4.3"},
+    {"action":"regler","objet":2,"rgb":[208,158,76],"metal":0.62,"rough":0.34},
+    {"action":"fabriquer","nom":"Lunette tournée","recette":"@ tour 64 0 4 15 4 16 4.6 16 6.1 15.4 6.6 0 6.6"},
+    {"action":"regler","objet":3,"rgb":[205,148,69],"metal":0.58,"rough":0.26},
+    {"action":"fabriquer","nom":"Cadran porcelaine","recette":"@ tour 64 0 6.6 14.6 6.6 14.4 7.1 0 7.1"},
+    {"action":"regler","objet":4,"rgb":[243,233,200],"metal":0.05,"rough":0.52},
+    {"action":"fabriquer","nom":"Repère en équerre · carbone","recette":"@ extrude .2 -7 -7 0 -7 0 0 7 0 7 4 0 4 0 7 -3 7 -3 0 -7 0\n! deplacer 0 0 7.1"},
+    {"action":"regler","objet":5,"rgb":[15,26,34],"metal":0.02,"rough":0.8},
+    {"action":"fabriquer","nom":"Point de contrôle vermillon","recette":"@ tour 24 0 7.1 1.8 7.1 1.8 7.35 0 7.35\n! deplacer 5 -5 0"},
+    {"action":"regler","objet":6,"rgb":[218,67,39],"metal":0.06,"rough":0.6},
+    {"action":"fabriquer","nom":"Verniers symétriques","recette":"@ extrude .15 -.32 -1.6 .32 -1.6 .32 1.6 -.32 1.6\n! deplacer -32 -19 4.1\n! ligne 17 4 0 0\n! ligne 2 0 38 0"},
+    {"action":"regler","objet":7,"rgb":[224,213,167],"metal":0.2,"rough":0.45},
+    {"action":"fabriquer","nom":"Index latéraux","recette":"@ extrude .22 -31 -2 -22 0 -31 2\n! deplacer 0 0 4.1\n! radial 2 180 0"},
+    {"action":"regler","objet":8,"rgb":[218,110,62],"metal":0.32,"rough":0.42},
+    {"action":"fabriquer","nom":"Vis des quatre coins","recette":"@ tour 8 0 4 1.7 4 1.7 4.7 1.3 4.9 0 4.9\n! deplacer -38 -19 0\n! ligne 2 76 0 0\n! ligne 2 0 38 0"},
+    {"action":"regler","objet":9,"rgb":[181,188,183],"metal":0.75,"rough":0.3},
+    {"action":"plateau","plateau":{
+      "camera":{"nom":"Chariot de métrologie","position":[0,0,180],"cible":[0,0,7],"focale":55,"capteur":36,"roulis":0,
+        "cles":[{"t":0,"position":[0,0,180],"cible":[0,0,7],"roulis":0},{"t":1,"position":[5,2,180],"cible":[5,2,7],"roulis":0},{"t":2,"position":[2,-3,180],"cible":[2,-3,7],"roulis":0}]},
+      "lumieres":[{"type":"soleil","nom":"Verrière","position":[-60,-80,140],"cible":[0,0,0],"rgb":[255,235,203],"intensite":920},{"type":"soleil","nom":"Retour froid","position":[64,82,110],"cible":[0,0,0],"rgb":[185,225,249],"intensite":580}],
+      "environnement":{"rgb":[92,110,113],"intensite":0.56,"sol":true}
+    }}
+  ]
+}

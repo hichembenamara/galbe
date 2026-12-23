@@ -1,0 +1,65 @@
+{
+  "action":"construire",
+  "vue":{"az":2.14,"el":0.86,"zoom":1.03,"pan":[0,0],"mid":[-12,42,18],"diam":263,"t":0,"soleil":-48,"largeur":960,"fond":"dark"},
+  "etapes":[
+    {"action":"ajouter","forme":"main","nom":"Geste de cueillette — terre cuite"},
+    {"action":"regler","objet":1,"rgb":[202,137,102],"rough":0.41,"metal":0},
+    {"action":"lier","objet":1,"exposant":6,"os":[
+      {"nom":"Avant-bras","parent":-1,"tete":[0,-90,0],"queue":[0,2,0],"rayon":24,"cles":[]},
+      {"nom":"Paume","parent":0,"tete":[0,2,0],"queue":[1,60,2],"rayon":18,"cles":[]},
+      {"nom":"Pouce · proximal","parent":1,"tete":[-17.0,14.0,4.0],"queue":[-42.0943228,48.53937221,14.64456341],"rayon":10.0,"cles":[]},
+      {"nom":"Pouce · moyen","parent":2,"tete":[-42.0943228,48.53937221,14.64456341],"queue":[-61.48539042,75.22888711,22.86990786],"rayon":9.3,"cles":[]},
+      {"nom":"Pouce · distal","parent":3,"tete":[-61.48539042,75.22888711,22.86990786],"queue":[-76.88417942,96.42350187,29.40179904],"rayon":8.6,"cles":[]},
+      {"nom":"Métacarpien · Index","parent":1,"tete":[-15.4,9,1],"queue":[-28,70.92,3.636],"rayon":8.5,"cles":[]},
+      {"nom":"Index · proximal","parent":5,"tete":[-28.0,70.92,3.636],"queue":[-37.1481144,113.95849443,3.636],"rayon":7.3,"cles":[]},
+      {"nom":"Index · moyen","parent":6,"tete":[-37.1481144,113.95849443,3.636],"queue":[-42.76173005,140.36847965,3.636],"rayon":6.79,"cles":[]},
+      {"nom":"Index · distal","parent":7,"tete":[-42.76173005,140.36847965,3.636],"queue":[-47.43974309,162.37680067,3.636],"rayon":6.28,"cles":[]},
+      {"nom":"Métacarpien · Majeur","parent":1,"tete":[-5.225,9,1],"queue":[-9.5,74.273125,0.861],"rayon":8.5,"cles":[]},
+      {"nom":"Majeur · proximal","parent":9,"tete":[-9.5,74.273125,0.861],"queue":[-11.90745399,120.2100836,0.861],"rayon":7.4,"cles":[]},
+      {"nom":"Majeur · moyen","parent":10,"tete":[-11.90745399,120.2100836,0.861],"queue":[-13.42519672,149.17034011,0.861],"rayon":6.88,"cles":[]},
+      {"nom":"Majeur · distal","parent":11,"tete":[-13.42519672,149.17034011,0.861],"queue":[-14.65509169,172.63813417,0.861],"rayon":6.36,"cles":[]},
+      {"nom":"Métacarpien · Annulaire","parent":1,"tete":[5.115,9,1],"queue":[9.3,72.421325,0.84596],"rayon":8.5,"cles":[]},
+      {"nom":"Annulaire · proximal","parent":13,"tete":[9.3,72.421325,0.84596],"queue":[13.89925238,116.1802884,0.84596],"rayon":7.0,"cles":[]},
+      {"nom":"Annulaire · moyen","parent":14,"tete":[13.89925238,116.1802884,0.84596],"queue":[16.82604936,144.02690147,0.84596],"rayon":6.51,"cles":[]},
+      {"nom":"Annulaire · distal","parent":15,"tete":[16.82604936,144.02690147,0.84596],"queue":[19.23020401,166.90090506,0.84596],"rayon":6.02,"cles":[]},
+      {"nom":"Métacarpien · Auriculaire","parent":1,"tete":[14.63,9,1],"queue":[26.6,66.0333,3.33024],"rayon":8.5,"cles":[]},
+      {"nom":"Auriculaire · proximal","parent":17,"tete":[26.6,66.0333,3.33024],"queue":[38.11744751,109.01699927,3.33024],"rayon":6.3,"cles":[]},
+      {"nom":"Auriculaire · moyen","parent":18,"tete":[38.11744751,109.01699927,3.33024],"queue":[45.23497125,135.57995949,3.33024],"rayon":5.86,"cles":[]},
+      {"nom":"Auriculaire · distal","parent":19,"tete":[45.23497125,135.57995949,3.33024],"queue":[51.18780928,157.7962535,3.33024],"rayon":5.42,"cles":[]}
+    ]},
+    {"action":"forme","objet":1,"nom":"Éminence thénar","zone":{"min":[-43,9,10],"max":[-14,50,37]},"delta":[-0.85,0,3.2],"fondu":9,"poids":0},
+    {"action":"mixer","objet":1,
+      "actions":[
+        {"nom":"AN_Cueillir","duree":2.4,"pistes":[
+          {"canal":"os.18.x","cles":[{"t":0.06,"v":0,"mode":"bezier"},{"t":0.96,"v":46,"mode":"bezier"},{"t":2.28,"v":0}]},
+          {"canal":"os.19.x","cles":[{"t":0.18,"v":0,"mode":"bezier"},{"t":1.09,"v":49,"mode":"bezier"},{"t":2.28,"v":0}]},
+          {"canal":"os.14.x","cles":[{"t":0.13,"v":0,"mode":"bezier"},{"t":1.08,"v":42,"mode":"bezier"},{"t":2.23,"v":0}]},
+          {"canal":"os.15.x","cles":[{"t":0.25,"v":0,"mode":"bezier"},{"t":1.21,"v":45,"mode":"bezier"},{"t":2.23,"v":0}]},
+          {"canal":"os.10.x","cles":[{"t":0.2,"v":0,"mode":"bezier"},{"t":1.22,"v":34,"mode":"bezier"},{"t":2.18,"v":0}]},
+          {"canal":"os.11.x","cles":[{"t":0.32,"v":0,"mode":"bezier"},{"t":1.35,"v":41,"mode":"bezier"},{"t":2.18,"v":0}]},
+          {"canal":"os.6.x","cles":[{"t":0.29,"v":0,"mode":"bezier"},{"t":1.36,"v":26,"mode":"bezier"},{"t":2.12,"v":0}]},
+          {"canal":"os.7.x","cles":[{"t":0.41,"v":0,"mode":"bezier"},{"t":1.49,"v":34,"mode":"bezier"},{"t":2.12,"v":0}]},
+          {"canal":"os.2.x","cles":[{"t":0,"v":0,"mode":"bezier"},{"t":1.04,"v":7,"mode":"bezier"},{"t":2.28,"v":0}]}
+        ]},
+        {"nom":"AN_Opposer","duree":1.85,"pistes":[
+          {"canal":"os.2.x","cles":[{"t":0,"v":0,"mode":"bezier"},{"t":0.79,"v":9,"mode":"bezier"},{"t":1.64,"v":0}]},
+          {"canal":"os.2.z","cles":[{"t":0,"v":0,"mode":"bezier"},{"t":0.79,"v":-19,"mode":"bezier"},{"t":1.64,"v":0}]},
+          {"canal":"os.2.y","cles":[{"t":0,"v":0,"mode":"bezier"},{"t":0.79,"v":10,"mode":"bezier"},{"t":1.64,"v":0}]},
+          {"canal":"os.3.x","cles":[{"t":0,"v":0,"mode":"bezier"},{"t":0.89,"v":13,"mode":"bezier"},{"t":1.74,"v":0}]},
+          {"canal":"os.4.x","cles":[{"t":0,"v":0,"mode":"bezier"},{"t":0.95,"v":10,"mode":"bezier"},{"t":1.8,"v":0}]}
+        ]}
+      ],
+      "bandes":[
+        {"action":"AN_Cueillir","debut":0,"duree":2.4,"entree":0.16,"sortie":0.2,"mode":"remplacer"},
+        {"action":"AN_Opposer","debut":0.35,"duree":1.85,"poids":0.94,"entree":0.22,"sortie":0.24,"mode":"ajouter"}
+      ],
+      "pilotes":[
+        {"source":"os.19.x","canal":"os.20.x","facteur":0.56},
+        {"source":"os.15.x","canal":"os.16.x","facteur":0.56},
+        {"source":"os.11.x","canal":"os.12.x","facteur":0.56},
+        {"source":"os.7.x","canal":"os.8.x","facteur":0.56},
+        {"source":"os.2.z","canal":"forme.0","facteur":-0.06,"min":0,"max":1}
+      ]
+    }
+  ]
+}

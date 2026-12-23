@@ -1,0 +1,155 @@
+#![dialect(Rust)]
+
+use crate::mesh::Mesh;
+
+const MAX_TRIANGLES: usize = 200_000;
+const MAX_SOMMETS: usize = 300_000;
+type Point = [f64; 3];
+
+fn nombre(token: &str) -> Result<f64, &'static str> {
+    let valeur = token.parse::<f64>().map_err(|_| "nombre invalide")?;
+    if !valeur.is_finite() { return Err("nombre non fini"); }
+    Ok(valeur)
+}
+
+fn copies(token: &str) -> Result<usize, &'static str> {
+    let n = token.parse::<usize>().map_err(|_| "nombre entier de copies attendu")?;
+    if !(2..=MAX_TRIANGLES).contains(&n) { return Err("nombre de copies hors limites"); }
+    Ok(n)
+}
+
+fn limites(mesh: &Mesh, n: usize) -> Result<(), &'static str> {
+    if mesh.faces.len() > MAX_TRIANGLES / n { return Err("200 000 triangles maximum"); }
+    if mesh.vertices.len() > MAX_SOMMETS / n { return Err("300 000 sommets maximum"); }
+    Ok(())
+}
+
+fn repeter<T: Fn(Point) -> Point>(
+    mut mesh: Mesh, n: usize, inverser: bool, transformation: impl Fn(usize) -> T,
+) -> Result<Mesh, &'static str> {
+    limites(&mesh, n)?;
+    let sommets = mesh.vertices.len();
+    let faces = mesh.faces.len();
+    mesh.vertices.reserve(sommets * (n - 1));
+    mesh.faces.reserve(faces * (n - 1));
+    for i in 1..n {
+        let transformer = transformation(i);
+        let debut = mesh.vertices.len();
+        for j in 0..sommets {
+            mesh.vertices.push(transformer(mesh.vertices[j]));
+        }
+        if mesh.vertices[debut..] == mesh.vertices[..sommets]
+            || mesh.vertices[debut..] == mesh.vertices[debut-sommets..debut]
+        {
+            return Err("copies superposées");
+        }
+        for j in 0..faces {
+            let [a,b,c] = mesh.faces[j].map(|id| id + debut);
+            mesh.faces.push(if inverser { [a,c,b] } else { [a,b,c] });
+        }
+    }
+    Ok(mesh)
+}
+
+fn modifier(mut mesh: Mesh, transformer: impl Fn(Point) -> Point) -> Mesh {
+    for point in &mut mesh.vertices { *point = transformer(*point); }
+    mesh
+}
+
+fn sin_cos(angle: f64) -> (f64, f64) {
+    (angle % 360.0).to_radians().sin_cos()
+}
+
+// Le CLI applique le même geste à toute la pièce, l'agent le pondère par sommet.
+pub fn transformation(pivot: Point, echelle: Point, rotation: Point, delta: Point)
+    -> Result<impl Fn(Point, f64) -> Point, &'static str> {
+    if [pivot, echelle, rotation, delta].iter().flatten().any(|x| !x.is_finite()) {
+        return Err("paramètre non fini");
+    }
+    if echelle.iter().any(|&s| s <= 0.0) { return Err("échelles strictement positives attendues"); }
+    let [(sx,cx), (sy,cy), (sz,cz)] = rotation.map(sin_cos);
+    Ok(move |p: Point, poids: f64| {
+        if poids == 0.0 { return p; }
+        let [x,y,z] = [0,1,2].map(|i| (p[i]-pivot[i])*echelle[i]);
+        let (y,z) = (cx*y-sx*z, sx*y+cx*z);
+        let (x,z) = (cy*x+sy*z, cy*z-sy*x);
+        let v = [cz*x-sz*y, sz*x+cz*y, z];
+        [0,1,2].map(|i| {
+            let cible = pivot[i]+v[i]+delta[i];
+            if poids == 1.0 { cible } else { p[i]+poids*(cible-p[i]) }
+        })
+    })
+}
+
+fn verifier(mesh: &Mesh) -> Result<(), &'static str> {
+    if mesh.vertices.iter().flatten().any(|v| !v.is_finite()) {
+        return Err("coordonnées transformées non finies");
+    }
+    for &[a,b,c] in &mesh.faces {
+        let [a,b,c] = [mesh.vertices[a], mesh.vertices[b], mesh.vertices[c]];
+        let [u,v,w] = [b[0]-a[0], b[1]-a[1], b[2]-a[2]];
+        let [p,q,r] = [c[0]-a[0], c[1]-a[1], c[2]-a[2]];
+        let [x,y,z] = [v*r-w*q, w*p-u*r, u*q-v*p];
+        let aire = x*x + y*y + z*z;
+        if aire == 0.0 || !aire.is_finite() { return Err("triangle dégénéré après transformation"); }
+    }
+    Ok(())
+}
+
+pub fn appliquer(mesh: Mesh, line: &str) -> Result<Mesh, String> {
+    limites(&mesh, 1)?;
+    let tokens: Vec<_> = line.split_whitespace().collect();
+    let mesh = match tokens.as_slice() {
+        ["!", "ligne", n, x, y, z] => {
+            let (n, dx, dy, dz) = (copies(n)?, nombre(x)?, nombre(y)?, nombre(z)?);
+            if dx == 0.0 && dy == 0.0 && dz == 0.0 { return Err("pas de ligne nul".into()); }
+            repeter(mesh, n, false, |i| {
+                let i = i as f64;
+                move |[x,y,z]| [x+i*dx, y+i*dy, z+i*dz]
+            })?
+        }
+        ["!", "radial", n, angle, z] => {
+            let (n, angle, dz) = (copies(n)?, nombre(angle)? % 360.0, nombre(z)?);
+            if dz == 0.0 && (1..n).any(|i| (angle * i as f64) % 360.0 == 0.0) {
+                return Err("copies radiales superposées".into());
+            }
+            repeter(mesh, n, false, |i| {
+                let (s,c) = sin_cos(angle * i as f64);
+                let z0 = dz * i as f64;
+                move |[x,y,z]| [c*x-s*y, s*x+c*y, z+z0]
+            })?
+        }
+        ["!", "miroir", axe, position] => {
+            let axe = match *axe {
+                "x" => 0, "y" => 1, "z" => 2,
+                _ => return Err("axe de miroir attendu : x, y ou z".into()),
+            };
+            let position = nombre(position)?;
+            repeter(mesh, 2, true, |_| move |mut p| {
+                p[axe] = position + (position - p[axe]);
+                p
+            })?
+        }
+        ["!", "deplacer", x, y, z] => {
+            let (dx, dy, dz) = (nombre(x)?, nombre(y)?, nombre(z)?);
+            modifier(mesh, |[x,y,z]| [x+dx, y+dy, z+dz])
+        }
+        ["!", "tourner", x, y, z] => {
+            let f = transformation([0.0;3], [1.0;3], [nombre(x)?,nombre(y)?,nombre(z)?], [0.0;3])?;
+            modifier(mesh, |p| f(p,1.0))
+        }
+        ["!", "transformer", px, py, pz, sx, sy, sz, rx, ry, rz, dx, dy, dz] => {
+            let f = transformation([nombre(px)?,nombre(py)?,nombre(pz)?], [nombre(sx)?,nombre(sy)?,nombre(sz)?],
+                [nombre(rx)?,nombre(ry)?,nombre(rz)?], [nombre(dx)?,nombre(dy)?,nombre(dz)?])?;
+            modifier(mesh, |p| f(p,1.0))
+        }
+        ["!", "echelle", x, y, z] => {
+            let (sx, sy, sz) = (nombre(x)?, nombre(y)?, nombre(z)?);
+            if sx <= 0.0 || sy <= 0.0 || sz <= 0.0 { return Err("échelles strictement positives attendues".into()); }
+            modifier(mesh, |[x,y,z]| [sx*x, sy*y, sz*z])
+        }
+        _ => return Err("commande ou paramètres de réseau incorrects".into()),
+    };
+    verifier(&mesh)?;
+    Ok(mesh)
+}

@@ -1,0 +1,359 @@
+#![dialect(Rust)]
+
+pub struct Mesh {
+    pub vertices: Vec<[f64; 3]>,
+    pub faces: Vec<[usize; 3]>,
+}
+
+struct Grid<'a> {
+    n: usize,
+    low: [f64; 3],
+    step: f64,
+    field: &'a [f64],
+    edges: Vec<usize>,
+    mesh: Mesh,
+}
+
+impl Grid<'_> {
+    fn coords(&self, i: usize) -> [usize; 3] {
+        [i % self.n, i / self.n % self.n, i / (self.n * self.n)]
+    }
+
+    fn edge(&mut self, i: usize, j: usize) -> usize {
+        let a = i.min(j);
+        let b = i.max(j);
+        let p = self.coords(a);
+        let q = self.coords(b);
+        // Every tetrahedral edge increases along a nonempty subset of the axes.
+        let mask = (q[0] - p[0]) + 2 * (q[1] - p[1]) + 4 * (q[2] - p[2]);
+        let key = 7 * a + mask - 1;
+        if self.edges[key] == usize::MAX {
+            let va = self.field[a].abs();
+            let vb = self.field[b].abs();
+            // Keep crossings distinct even when the surface hits a grid point.
+            let t = (va / (va + vb)).max(0.0001).min(0.9999);
+            let mut point = self.low;
+            for k in 0..3 {
+                point[k] += self.step * (p[k] as f64 + (q[k] - p[k]) as f64 * t);
+            }
+            self.edges[key] = self.mesh.vertices.len();
+            self.mesh.vertices.push(point);
+        }
+        self.edges[key]
+    }
+
+    fn face(&mut self, a: usize, b: usize, c: usize, flip: bool) {
+        self.mesh.faces.push(if flip { [a, c, b] } else { [a, b, c] });
+    }
+
+    fn cut(&mut self, tet: [usize; 4]) {
+        let mut count = 0;
+        for i in tet {
+            if self.field[i] < 0.0 { count += 1; }
+        }
+        if count == 0 || count == 4 { return; }
+        let complement = count == 3;
+        let singles = if complement { 1 } else { count };
+        let mut order = [0; 4];
+        let mut first = 0;
+        let mut second = singles;
+        let mut flip = complement;
+        for i in tet {
+            if (self.field[i] < 0.0) != complement {
+                order[first] = i;
+                first += 1;
+                // Moving this vertex past earlier vertices reverses winding per swap.
+                if (second - singles) % 2 == 1 { flip = !flip; }
+            } else {
+                order[second] = i;
+                second += 1;
+            }
+        }
+        let [p, q, r, s] = order;
+        let a = self.edge(p, r);
+        let b = self.edge(p, s);
+        if singles == 1 {
+            let c = self.edge(p, q);
+            self.face(c, a, b, flip);
+        } else {
+            let c = self.edge(q, r);
+            let d = self.edge(q, s);
+            self.face(a, b, c, flip);
+            self.face(b, d, c, flip);
+        }
+    }
+}
+
+fn tetrahedra(n: usize, low: [f64; 3], step: f64, field: &[f64]) -> Mesh {
+    let plane = n * n;
+    let mut grid = Grid {
+        n, low, step, field, edges: vec![usize::MAX; 7 * field.len()],
+        mesh: Mesh { vertices: Vec::new(), faces: Vec::new() },
+    };
+    let offsets = [0, 1, n, n + 1, plane, plane + 1, plane + n, plane + n + 1];
+    // Walk the six corners around the body diagonal in positive winding.
+    let ring = [1, 3, 2, 6, 4, 5, 1];
+    for z in 0..n-1 {
+        for y in 0..n-1 {
+            for x in 0..n-1 {
+                let base = x + n * y + plane * z;
+                let inside = field[base] < 0.0;
+                if offsets.iter().all(|&d| (field[base + d] < 0.0) == inside) { continue; }
+                for k in 0..6 {
+                    grid.cut([base, base + offsets[ring[k]], base + offsets[ring[k+1]], base + offsets[7]]);
+                }
+            }
+        }
+    }
+    grid.mesh
+}
+
+// True when the cube corners in `set` (never empty) form one piece along cube edges.
+fn connected(set: u8) -> bool {
+    let mut seen = 1u8 << set.trailing_zeros();
+    loop {
+        let grown = (seen | (seen & 0x55) << 1 | (seen & 0xAA) >> 1 | (seen & 0x33) << 2
+            | (seen & 0xCC) >> 2 | seen << 4 | seen >> 4) & set;
+        if grown == seen { return seen == set; }
+        seen = grown;
+    }
+}
+
+fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+fn norm2(a: [f64; 3]) -> f64 {
+    a[0] * a[0] + a[1] * a[1] + a[2] * a[2]
+}
+
+// Surface nets: one vertex per cell the surface crosses, one quad per grid edge it cuts.
+// None when the result would not be a closed, clean surface; the caller then falls back.
+fn surface_nets(n: usize, low: [f64; 3], step: f64, field: &[f64], bounds: [[f64; 3]; 2], distance: &dyn Fn([f64; 3]) -> f64) -> Option<Mesh> {
+    let plane = n * n;
+    let strides = [1, n, plane];
+    let mut cells = vec![usize::MAX; field.len()];
+    let mut vertices: Vec<[f64; 3]> = Vec::new();
+    for z in 0..n-1 {
+        for y in 0..n-1 {
+            for x in 0..n-1 {
+                let base = x + n * y + plane * z;
+                let corner = |c: usize| base + (c & 1) + n * (c >> 1 & 1) + plane * (c >> 2);
+                let mut mask = 0u8;
+                for c in 0..8 {
+                    if field[corner(c)] < 0.0 { mask |= 1 << c; }
+                }
+                if mask == 0 || mask == 255 { continue; }
+                // Split inside or outside corners mean two sheets in one cell: a single
+                // vertex would pinch them together.
+                if !connected(mask) || !connected(!mask) { return None; }
+                let mut sum = [0.0; 3];
+                let mut count = 0.0;
+                let origin = [low[0]+step*x as f64, low[1]+step*y as f64, low[2]+step*z as f64];
+                let mut planes = [[0.0; 3]; 3];
+                let mut rhs = [0.0; 3];
+                for c in 0..8usize {
+                    for axis in 0..3 {
+                        let d = c | 1 << axis;
+                        if d == c || (mask >> c ^ mask >> d) & 1 == 0 { continue; }
+                        let va = field[corner(c)].abs();
+                        let vb = field[corner(d)].abs();
+                        let mut p = [(c & 1) as f64,(c >> 1 & 1) as f64,(c >> 2) as f64];
+                        p[axis] += (va / (va + vb)).max(0.0001).min(0.9999);
+                        let mut world = origin;
+                        for k in 0..3 {
+                            sum[k] += p[k];
+                            world[k] += step*p[k];
+                        }
+                        // Approximate a tangent plane at the crossing in local cell coordinates.
+                        let mut normal = [0.0; 3];
+                        for k in 0..3 {
+                            let mut a = world;
+                            let mut b = world;
+                            a[k] -= step * 0.001;
+                            b[k] += step * 0.001;
+                            normal[k] = (distance(b)-distance(a))/(0.002*step);
+                        }
+                        for k in 0..3 {
+                            rhs[k] += normal[k]*dot(normal,p);
+                            for h in 0..3 { planes[k][h] += normal[k]*normal[h]; }
+                        }
+                        count += 1.0;
+                    }
+                }
+                // Regularise towards the centroid on flat patches. Keep each vertex in its cell.
+                for k in 0..3 {
+                    planes[k][k] += 0.02*count;
+                    rhs[k] += 0.02*sum[k];
+                }
+                let [a,b,c] = planes;
+                let det = dot(a,cross(b,c));
+                let q = [dot(rhs,cross(b,c))/det,dot(a,cross(rhs,c))/det,dot(a,cross(b,rhs))/det];
+                let mut point = origin;
+                let finite = q.iter().all(|&v| v.is_finite());
+                for k in 0..3 {
+                    let t = if finite { q[k].max(0.001).min(0.999) } else { sum[k]/count };
+                    point[k] = (origin[k] + step*t).max(bounds[0][k]).min(bounds[1][k]);
+                }
+                cells[base] = vertices.len();
+                vertices.push(point);
+            }
+        }
+    }
+
+    let mut faces = Vec::new();
+    let tiny = 1e-24 * step * step * step * step;
+    for z in 0..n {
+        for y in 0..n {
+            for x in 0..n {
+                let at = [x, y, z];
+                let i = x + n * y + plane * z;
+                let inside = field[i] < 0.0;
+                for axis in 0..3 {
+                    if at[axis] + 1 == n || inside == (field[i + strides[axis]] < 0.0) { continue; }
+                    let (b, c) = ((axis + 1) % 3, (axis + 2) % 3);
+                    // A cut edge on the grid border lacks its four cells: the surface is open.
+                    if at[b] == 0 || at[c] == 0 || at[b] + 1 == n || at[c] + 1 == n { return None; }
+                    let (u, v) = (strides[b], strides[c]);
+                    // Counterclockwise seen from the far end of the edge, so facing outward
+                    // when the near end is inside.
+                    let mut q = [cells[i], cells[i - u], cells[i - u - v], cells[i - v]];
+                    if !inside { q.reverse(); }
+                    let p = [vertices[q[0]], vertices[q[1]], vertices[q[2]], vertices[q[3]]];
+                    let split = if norm2(sub(p[2], p[0])) <= norm2(sub(p[3], p[1])) {
+                        [[0, 1, 2], [0, 2, 3]]
+                    } else {
+                        [[1, 2, 3], [1, 3, 0]]
+                    };
+                    for [f, g, h] in split {
+                        let (d, e) = (sub(p[g], p[f]), sub(p[h], p[f]));
+                        let cross = [d[1]*e[2] - d[2]*e[1], d[2]*e[0] - d[0]*e[2], d[0]*e[1] - d[1]*e[0]];
+                        if !(norm2(cross) > tiny) { return None; }
+                        faces.push([q[f], q[g], q[h]]);
+                    }
+                }
+            }
+        }
+    }
+    Some(Mesh { vertices, faces })
+}
+
+fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [a[1]*b[2] - a[2]*b[1], a[2]*b[0] - a[0]*b[2], a[0]*b[1] - a[1]*b[0]]
+}
+
+fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+// A merged vertex stays within this fraction of the grid step of the faces that replace it.
+const FLAT: f64 = 0.01;
+// Cosine of the largest turn of a face away from its normal before any merge.
+const TURN: f64 = 0.999;
+// Smallest doubled area over squared longest edge of a reshaped face: no slivers.
+const SHAPE: f64 = 0.05;
+
+// Merges vertices into a neighbour wherever the surface stays in place: flat areas, straight
+// creases and clusters of near-duplicates. Needs a closed surface, which both meshers give.
+// Compare to the initial face normals to bound rotation across successive merges.
+fn simplify(mesh: Mesh, step: f64) -> Mesh {
+    let Mesh { vertices, mut faces } = mesh;
+    let none = usize::MAX;
+    let mut around: Vec<Vec<usize>> = vec![Vec::new(); vertices.len()];
+    let mut normals = Vec::with_capacity(faces.len());
+    for f in 0..faces.len() {
+        let [a, b, c] = faces[f];
+        around[a].push(f);
+        around[b].push(f);
+        around[c].push(f);
+        let n = cross(sub(vertices[b], vertices[a]), sub(vertices[c], vertices[a]));
+        let len = norm2(n).sqrt();
+        if !(len > 0.0) {
+            return Mesh { vertices: Vec::new(), faces: Vec::new() };
+        }
+        normals.push([n[0] / len, n[1] / len, n[2] / len]);
+    }
+    let mut mark = vec![none; vertices.len()];
+    let mut tick = 0;
+    // shortcut: four sweeps reach about 99.5 % of the merges a run to exhaustion finds (56
+    // sweeps on Orbite at 96), switch to a work list of touched vertices if the rest matters.
+    for _ in 0..4 {
+        for v in 0..vertices.len() {
+            let mut target = none;
+            let mut best = SHAPE;
+            for i in 0..around[v].len() {
+                let [a, b, c] = faces[around[v][i]];
+                // The vertex after v: on a closed surface each neighbour comes up exactly once.
+                let u = if a == v { b } else if b == v { c } else { a };
+                // The merge would leave u fewer than three faces: a tetrahedron.
+                if around[u].len() + around[v].len() < 7 { continue; }
+                let mut worst = f64::INFINITY;
+                for &f in &around[v] {
+                    if faces[f].contains(&u) { continue; }
+                    let p = faces[f].map(|w| vertices[if w == v { u } else { w }]);
+                    let (d, e, g) = (sub(p[1], p[0]), sub(p[2], p[0]), sub(p[2], p[1]));
+                    let n = cross(d, e);
+                    let area = norm2(n).sqrt();
+                    if !(area > 0.0 && dot(n, normals[f]) >= TURN * area
+                        && dot(n, sub(vertices[v], vertices[u])).abs() <= FLAT * step * area)
+                    {
+                        worst = 0.0;
+                        break;
+                    }
+                    worst = worst.min(area / norm2(d).max(norm2(e)).max(norm2(g)));
+                }
+                if !(worst > best) { continue; }
+                // Link condition: a shared neighbour beyond the two faces on the edge would
+                // pinch the surface.
+                tick += 1;
+                for &f in &around[u] {
+                    for w in faces[f] { mark[w] = tick; }
+                }
+                let mut shared = 0;
+                for &f in &around[v] {
+                    let [a, b, c] = faces[f];
+                    let w = if a == v { b } else if b == v { c } else { a };
+                    if w != u && mark[w] == tick { shared += 1; }
+                }
+                if shared == 2 {
+                    best = worst;
+                    target = u;
+                }
+            }
+            if target == none { continue; }
+            let u = target;
+            for i in 0..around[v].len() {
+                let f = around[v][i];
+                if faces[f].contains(&u) {
+                    for w in faces[f] {
+                        if w != v { around[w].retain(|&g| g != f); }
+                    }
+                    faces[f] = [none; 3];
+                } else {
+                    for w in faces[f].iter_mut() {
+                        if *w == v { *w = u; }
+                    }
+                    around[u].push(f);
+                }
+            }
+            around[v].clear();
+        }
+    }
+    let mut kept = Vec::new();
+    for v in 0..vertices.len() {
+        if !around[v].is_empty() {
+            mark[v] = kept.len();
+            kept.push(vertices[v]);
+        }
+    }
+    faces.retain(|f| f[0] != none);
+    for f in faces.iter_mut() {
+        for w in f.iter_mut() { *w = mark[*w]; }
+    }
+    Mesh { vertices: kept, faces }
+}
+
+pub fn polygonize(n: usize, low: [f64; 3], step: f64, field: &[f64], bounds: [[f64; 3]; 2], distance: &dyn Fn([f64; 3]) -> f64) -> Mesh {
+    assert_eq!(field.len(), n * n * n);
+    simplify(surface_nets(n, low, step, field, bounds, distance).unwrap_or_else(|| tetrahedra(n, low, step, field)), step)
+}

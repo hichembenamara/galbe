@@ -1,0 +1,13 @@
+{"id":1,"revision":0,"requete":{"action":"rendre","temps":0.0,"nom":"repere-00.png","vue":"camera","largeur":256,"echantillons":1}}
+{"id":2,"revision":0,"requete":{"action":"rendre","temps":0.0909091,"nom":"repere-01.png","vue":"camera","largeur":256,"echantillons":1}}
+{"id":3,"revision":0,"requete":{"action":"rendre","temps":0.1818182,"nom":"repere-02.png","vue":"camera","largeur":256,"echantillons":1}}
+{"id":4,"revision":0,"requete":{"action":"rendre","temps":0.2727273,"nom":"repere-03.png","vue":"camera","largeur":256,"echantillons":1}}
+{"id":5,"revision":0,"requete":{"action":"rendre","temps":0.3636364,"nom":"repere-04.png","vue":"camera","largeur":256,"echantillons":1}}
+{"id":6,"revision":0,"requete":{"action":"rendre","temps":0.4545455,"nom":"repere-05.png","vue":"camera","largeur":256,"echantillons":1}}
+{"id":7,"revision":0,"requete":{"action":"rendre","temps":0.5454545,"nom":"repere-06.png","vue":"camera","largeur":256,"echantillons":1}}
+{"id":8,"revision":0,"requete":{"action":"rendre","temps":0.6363636,"nom":"repere-07.png","vue":"camera","largeur":256,"echantillons":1}}
+{"id":9,"revision":0,"requete":{"action":"rendre","temps":0.7272727,"nom":"repere-08.png","vue":"camera","largeur":256,"echantillons":1}}
+{"id":10,"revision":0,"requete":{"action":"rendre","temps":0.8181818,"nom":"repere-09.png","vue":"camera","largeur":256,"echantillons":1}}
+{"id":11,"revision":0,"requete":{"action":"rendre","temps":0.9090909,"nom":"repere-10.png","vue":"camera","largeur":256,"echantillons":1}}
+{"id":12,"revision":0,"requete":{"action":"rendre","temps":1.0,"nom":"repere-11.png","vue":"camera","largeur":256,"echantillons":1}}
+{"id":13,"revision":0,"requete":{"action":"suivreImages","images":["repere-00.png","repere-01.png","repere-02.png","repere-03.png","repere-04.png","repere-05.png","repere-06.png","repere-07.png","repere-08.png","repere-09.png","repere-10.png","repere-11.png"],"points":[[75,65],[179,65],[75,129],[179,129]],"rayon":8,"recherche":6,"seuil":0.78,"minInliers":3,"tolerancePx":1.5,"fps":12,"nom":"Recalage.apng"}}

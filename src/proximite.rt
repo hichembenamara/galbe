@@ -1,0 +1,403 @@
+#![dialect(Rust)]
+
+use crate::mesh::Mesh;
+use std::cell::Cell;
+
+type Point = [f64; 3];
+const BUDGET: u64 = 1_000_000_000;
+
+fn sub(a: Point, b: Point) -> Point {
+    [a[0]-b[0], a[1]-b[1], a[2]-b[2]]
+}
+
+fn dot(a: Point, b: Point) -> f64 {
+    a[0]*b[0] + a[1]*b[1] + a[2]*b[2]
+}
+
+fn cross(a: Point, b: Point) -> Point {
+    [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]]
+}
+
+struct Hit {
+    squared: f64,
+    point: Point,
+    face: usize,
+    edge: Option<(usize,f64)>,
+}
+
+impl Hit {
+    fn empty() -> Self {
+        Self { squared: f64::INFINITY, point: [0.;3], face: usize::MAX, edge: None }
+    }
+
+    fn weights(&self, v: [Point;3]) -> Result<Point,String> {
+        if let Some((i,t)) = self.edge {
+            let mut weights = [0.;3];
+            weights[i] = 1.-t;
+            weights[(i+1)%3] = t;
+            return Ok(weights);
+        }
+        // La composante dominante évite de calculer les poids via une matrice de Gram mal conditionnée.
+        let n = cross(sub(v[1],v[0]),sub(v[2],v[0]));
+        let k = (0..3).max_by(|&i,&j| n[i].abs().total_cmp(&n[j].abs())).unwrap();
+        let weights = [0,1,2].map(|i| {
+            let a = v[(i+1)%3];
+            let b = v[(i+2)%3];
+            (cross(sub(b,a),sub(self.point,a))[k] * n[k].signum()).max(0.)
+        });
+        let total: f64 = weights.iter().sum();
+        if total<=0. || !total.is_finite() { return Err("projection barycentrique indéterminée".into()); }
+        Ok(weights.map(|w| w/total))
+    }
+}
+
+struct Triangle {
+    face: usize,
+    normal: Point,
+    inward: [Point; 3],
+}
+
+impl Triangle {
+    fn new(face: usize, [a,b,c]: [Point; 3]) -> Self {
+        let edges = [sub(b,a), sub(c,b), sub(a,c)];
+        let area = cross(edges[0], sub(c,a));
+        let squared = dot(area,area);
+        let length = if squared.is_subnormal() { area[0].hypot(area[1]).hypot(area[2]) }
+                     else { squared.sqrt() };
+        let normal = area.map(|s| s / length);
+        Self { face, normal, inward: edges.map(|edge| cross(normal,edge)) }
+    }
+
+    fn nearest(&self, v: [Point; 3], p: Point, best: &mut Hit) {
+        let height = dot(self.normal, sub(p,v[0]));
+        if height*height > best.squared { return; }
+        let mut inside = true;
+        for i in 0..3 {
+            let from = sub(p,v[i]);
+            if dot(from,self.inward[i]) >= 0.0 { continue; }
+            inside = false;
+            let end = v[(i+1)%3];
+            let edge = sub(end,v[i]);
+            let squared_length = dot(edge,edge);
+            let t = if squared_length < f64::MIN_POSITIVE {
+                let scale = edge.into_iter().map(f64::abs).fold(0.,f64::max);
+                let direction = edge.map(|v| v/scale);
+                dot(from,direction) / dot(edge,direction)
+            } else { dot(from,edge) / squared_length };
+            let q = if t <= 0.0 { v[i] } else if t >= 1.0 { end }
+                    else { std::array::from_fn(|k| v[i][k]+t*edge[k]) };
+            let delta = sub(p,q);
+            let squared = dot(delta,delta);
+            if squared < best.squared {
+                *best = Hit { squared, point:q, face:self.face, edge:Some((i,t.clamp(0.,1.))) };
+            }
+        }
+        if inside && height*height < best.squared {
+            *best = Hit { squared:height*height, point:std::array::from_fn(|k| p[k]-height*self.normal[k]),
+                          face:self.face, edge:None };
+        }
+    }
+
+    fn crosses(&self, mut v: [Point; 3], p: Point) -> bool {
+        if v.iter().all(|q| q[0]<=p[0]) { return false; }
+        let nx = self.normal[0];
+        if nx == 0.0 { return false; }
+        let plane = dot(self.normal, sub(v[0],p));
+        if plane == 0.0 || (plane > 0.0) != (nx > 0.0) { return false; }
+        if nx < 0.0 { v.swap(1,2); }
+        for i in 0..3 {
+            let a = v[i];
+            let b = v[(i+1)%3];
+            // Centre both operands on p so exchanging endpoints negates the same products.
+            let side = (a[1]-p[1])*(b[2]-p[2]) - (a[2]-p[2])*(b[1]-p[1]);
+            // Half-open projected edges count a shared diagonal or vertex exactly once.
+            if side < 0.0 || side == 0.0 && !(a[2] < b[2] || a[2] == b[2] && b[1] < a[1]) {
+                return false;
+            }
+        }
+        true
+    }
+}
+
+enum Contents {
+    Leaf { begin: usize, end: usize },
+    Branch { left: usize, right: usize },
+}
+
+struct Node {
+    lo: Point,
+    hi: Point,
+    contents: Contents,
+}
+
+impl Node {
+    fn distance2(&self, p: Point) -> f64 {
+        let gap = std::array::from_fn(|k| (self.lo[k]-p[k]).max(p[k]-self.hi[k]).max(0.0));
+        dot(gap,gap)
+    }
+}
+
+pub struct Surface<'a> {
+    mesh: &'a Mesh,
+    triangles: Vec<Triangle>,
+    nodes: Vec<Node>,
+    work: Cell<u64>,
+}
+
+impl<'a> Surface<'a> {
+    pub fn new(mesh: &'a Mesh) -> Self {
+        assert!(!mesh.faces.is_empty());
+        let triangles = mesh.faces.iter().enumerate()
+            .map(|(i,f)| Triangle::new(i, f.map(|v| mesh.vertices[v]))).collect();
+        let mut tree = Self { mesh, triangles, nodes: Vec::new(), work: Cell::new(0) };
+        tree.build(0,mesh.faces.len());
+        tree
+    }
+
+    fn build(&mut self, begin: usize, end: usize) -> usize {
+        let mut lo = [f64::INFINITY; 3];
+        let mut hi = [f64::NEG_INFINITY; 3];
+        let tris = &mut self.triangles[begin..end];
+        let mesh = self.mesh;
+        for tri in tris.iter() {
+            for i in mesh.faces[tri.face] {
+                for k in 0..3 {
+                    lo[k] = lo[k].min(mesh.vertices[i][k]);
+                    hi[k] = hi[k].max(mesh.vertices[i][k]);
+                }
+            }
+        }
+        let node = self.nodes.len();
+        self.nodes.push(Node { lo, hi, contents: Contents::Leaf { begin, end } });
+        if tris.len() > 6 {
+            let mid = tris.len()/2;
+            let axis = (0..3).max_by(|&a,&b| (hi[a]-lo[a]).total_cmp(&(hi[b]-lo[b]))).unwrap();
+            let center = |t: &Triangle| {
+                let [a,b,c] = mesh.faces[t.face];
+                mesh.vertices[a][axis] + mesh.vertices[b][axis] + mesh.vertices[c][axis]
+            };
+            tris.select_nth_unstable_by(mid, |a,b|
+                center(a).total_cmp(&center(b)).then(a.face.cmp(&b.face)));
+            let left = self.build(begin,begin+mid);
+            let right = self.build(begin+mid,end);
+            self.nodes[node].contents = Contents::Branch { left, right };
+        }
+        node
+    }
+
+    fn nearest(&self, node: usize, p: Point, best: &mut Hit, work: &mut u64) {
+        *work += 1;
+        match self.nodes[node].contents {
+            Contents::Leaf { begin,end } => {
+                *work += (end-begin) as u64;
+                for tri in &self.triangles[begin..end] {
+                    let v = self.mesh.faces[tri.face].map(|i| self.mesh.vertices[i]);
+                    tri.nearest(v,p,best);
+                }
+            }
+            Contents::Branch { left,right } => {
+                let a = self.nodes[left].distance2(p);
+                let b = self.nodes[right].distance2(p);
+                let order = if a <= b { [(a,left),(b,right)] } else { [(b,right),(a,left)] };
+                for (d,child) in order {
+                    if d < best.squared { self.nearest(child,p,best,work); }
+                }
+            }
+        }
+    }
+
+    // Segment de cuisson centré sur la cage. À distance égale, le premier
+    // triangle du fichier gagne, indépendamment de l'ordre de parcours du BVH.
+    fn rayon(&self, i:usize, p:Point, d:Point, hit:&mut [f64;5], work:&mut u64, ombre:bool) {
+        if ombre && hit[0]>=0. { return; }
+        *work += 1;
+        let node = &self.nodes[i];
+        let mut hi = hit[4].abs();
+        let mut lo = if ombre { 0. } else { -hi };
+        for k in 0..3 {
+            if d[k]==0. {
+                if p[k]<node.lo[k] || p[k]>node.hi[k] { return; }
+            } else {
+                let a = (node.lo[k]-p[k])/d[k];
+                let b = (node.hi[k]-p[k])/d[k];
+                lo = lo.max(a.min(b));
+                hi = hi.min(a.max(b));
+                if lo>hi { return; }
+            }
+        }
+        match node.contents {
+            Contents::Branch { left,right } => {
+                self.rayon(left,p,d,hit,work,ombre);
+                self.rayon(right,p,d,hit,work,ombre);
+            }
+            Contents::Leaf { begin,end } => {
+                *work += (end-begin) as u64;
+                for tri in &self.triangles[begin..end] {
+                    let [a,b,c] = self.mesh.faces[tri.face].map(|j| self.mesh.vertices[j]);
+                    let (u,v,q) = (sub(b,a),sub(c,a),sub(p,a));
+                    let h = cross(d,v);
+                    let det = dot(u,h);
+                    if det.abs()<=1e-14*(dot(u,u)*dot(v,v)).sqrt() { continue; }
+                    let y = dot(q,h)/det;
+                    let r = cross(q,u);
+                    let z = dot(d,r)/det;
+                    let t = dot(v,r)/det;
+                    if ombre && t<=0. { continue; }
+                    if y < -1e-12 || z < -1e-12 || y+z>1.+1e-12 || t.abs()>hit[4].abs() { continue; }
+                    if t.abs()==hit[4].abs() && hit[0]>=0. && tri.face as f64>=hit[0] { continue; }
+                    let y = y.clamp(0.,1.);
+                    let z = z.clamp(0.,1.-y);
+                    *hit = [tri.face as f64,1.-y-z,y,z,t];
+                    if ombre { return; }
+                }
+            }
+        }
+    }
+
+    fn parity(&self, i: usize, p: Point, work: &mut u64) -> bool {
+        *work += 1;
+        let node = &self.nodes[i];
+        if node.hi[0] <= p[0] || p[1] < node.lo[1] || p[1] > node.hi[1]
+            || p[2] < node.lo[2] || p[2] > node.hi[2] { return false; }
+        match node.contents {
+            Contents::Branch { left,right } => self.parity(left,p,work) ^ self.parity(right,p,work),
+            Contents::Leaf { begin,end } => {
+                *work += (end-begin) as u64;
+                let mut parity = false;
+                for tri in &self.triangles[begin..end] {
+                    let v = self.mesh.faces[tri.face].map(|i| self.mesh.vertices[i]);
+                    parity ^= tri.crosses(v,p);
+                }
+                parity
+            }
+        }
+    }
+
+    // Au sommet de X maximal d'une coque, seuls les autres composants
+    // peuvent croiser le rayon strictement dirigé vers les X croissants.
+    pub fn entoure(&self, p: Point) -> bool {
+        let mut work = self.work.get();
+        let dedans = self.parity(0,p,&mut work);
+        self.work.set(work);
+        dedans
+    }
+
+    pub fn proche(&self, p: Point) -> Point {
+        if self.sature() { return [f64::NAN; 3]; }
+        let mut work = self.work.get();
+        let mut best = Hit::empty();
+        self.nearest(0,p,&mut best,&mut work);
+        self.work.set(work);
+        if self.sature() { [f64::NAN; 3] } else { best.point }
+    }
+
+    pub fn distance(&self, p: Point) -> f64 {
+        if self.sature() { return f64::NAN; }
+        let mut work = self.work.get();
+        let mut best = Hit::empty();
+        self.nearest(0,p,&mut best,&mut work);
+        let root = &self.nodes[0];
+        let negative = best.squared > 0.0 && (0..3).all(|k| p[k] > root.lo[k] && p[k] < root.hi[k])
+            && self.parity(0,p,&mut work);
+        self.work.set(work);
+        if self.sature() { return f64::NAN; }
+        if negative { -best.squared.sqrt() } else { best.squared.sqrt() }
+    }
+
+    // Checked at query boundaries; at most two complete traversals overrun the budget.
+    pub fn sature(&self) -> bool { self.work.get() >= BUDGET }
+}
+
+pub fn rayons(source:&Mesh, lignes:&[f64], limite:f64) -> Result<Vec<f64>,String> {
+    projeter(source,lignes,limite,&[],0.)
+}
+
+// Sixième valeur : fraction visible de l'hémisphère, pondérée par le cosinus.
+pub fn occlusion(source:&Mesh, lignes:&[f64], limite:f64, rayon:f64, nombre:f64) -> Result<Vec<f64>,String> {
+    if !(rayon>=1e-5 && rayon<=4e6 && nombre>=4. && nombre<=64. && nombre.fract()==0.) {
+        return Err("occlusion : rayon de 0,00001 à 4000000 mm et 4 à 64 échantillons attendus".into());
+    }
+    if lignes.len()/6>4_194_304/(nombre as usize) {
+        return Err("budget de 4194304 rayons d’occlusion dépassé".into());
+    }
+    // Disque de Fibonacci en aire égale, relevé sur l’hémisphère unitaire.
+    let mut disque = Vec::new();
+    for i in 0..nombre as usize {
+        let r2 = (i as f64+0.5)/nombre;
+        let (s,c) = ((i as f64+0.5)*2.399963229728653).sin_cos();
+        disque.push([c*r2.sqrt(),s*r2.sqrt(),(1.-r2).sqrt()]);
+    }
+    projeter(source,lignes,limite,&disque,rayon)
+}
+
+fn unitaire(d:Point) -> Result<Point,String> {
+    let norme = dot(d,d).sqrt();
+    if !(norme>0. && norme.is_finite()) { return Err("normale d’occlusion indéterminée".into()); }
+    Ok(d.map(|x| x/norme))
+}
+
+fn projeter(source:&Mesh, lignes:&[f64], limite:f64, disque:&[Point], rayon:f64) -> Result<Vec<f64>,String> {
+    if lignes.is_empty() || lignes.len()%6!=0 || lignes.len()>6*262144 ||
+       !(limite>0. && limite<=4e6) {
+        return Err("un à 262144 rayons et portée positive jusqu’à 4000000 mm attendus".into());
+    }
+    crate::maillage::verifier(source,false)?;
+    let surface = Surface::new(source);
+    let mut work = 0;
+    let mut recherches = 0;
+    let mut result = Vec::with_capacity(lignes.len()/6*if disque.is_empty() {5} else {6});
+    for l in lignes.chunks_exact(6) {
+        let p = [l[0],l[1],l[2]];
+        let d = [l[3],l[4],l[5]];
+        if !p.iter().all(|x| x.abs()<=1e6) || !((dot(d,d)-1.).abs()<=1e-6) {
+            return Err("origine hors bornes ou direction non unitaire".into());
+        }
+        let mut hit = [-1.,0.,0.,0.,limite];
+        surface.rayon(0,p,d,&mut hit,&mut work,false);
+        if work>64_000_000 { return Err("budget de rayons dépassé".into()); }
+        if hit[0]<0. { hit[4]=0.; }
+        result.extend(hit);
+        if disque.is_empty() { continue; }
+        if hit[0]<0. { result.push(1.); continue; }
+        let [a,b,c] = source.faces[hit[0] as usize].map(|i| source.vertices[i]);
+        let n = unitaire(cross(sub(b,a),sub(c,a)))?;
+        let axe = if n[2].abs()<0.9 { [0.,0.,1.] } else { [1.,0.,0.] };
+        let u = unitaire(cross(axe,n))?;
+        let v = cross(n,u);
+        // Partir du triangle réellement atteint, du côté de sa normale géométrique.
+        let biais = (rayon*1e-6).clamp(2e-9,1e-6);
+        let origine = [0,1,2].map(|k| a[k]*hit[1]+b[k]*hit[2]+c[k]*hit[3]+n[k]*biais);
+        let mut visibles = 0;
+        for &[x,y,z] in disque {
+            let direction = [0,1,2].map(|k| x*u[k]+y*v[k]+z*n[k]);
+            let mut masque = [-1.,0.,0.,0.,rayon];
+            surface.rayon(0,origine,direction,&mut masque,&mut recherches,true);
+            if recherches>256_000_000 { return Err("budget de recherche d’occlusion dépassé".into()); }
+            if masque[0]<0. { visibles+=1; }
+        }
+        result.push(visibles as f64/disque.len() as f64);
+    }
+    Ok(result)
+}
+
+pub fn correspondances(cible: &Mesh, source: &Mesh) -> Result<Vec<f64>,String> {
+    if cible.vertices.len().saturating_add(source.vertices.len())>300_000
+        || cible.faces.len().saturating_add(source.faces.len())>200_000 {
+        return Err("budget cumulé de 300 000 sommets ou 200 000 triangles dépassé".into());
+    }
+    for m in [cible,source] { crate::maillage::verifier(m,false)?; }
+    let surface = Surface::new(source);
+    let mut result = Vec::with_capacity(5*cible.vertices.len());
+    let mut work = 0;
+    let budget = 16_000_000.min(8192 + 256*(cible.vertices.len()+source.faces.len()) as u64);
+    for &p in &cible.vertices {
+        let mut hit = Hit::empty();
+        surface.nearest(0,p,&mut hit,&mut work);
+        if work>=budget { return Err("budget de recherche de projection dépassé".into()); }
+        if !hit.squared.is_finite() { return Err("distance de projection indéterminée".into()); }
+        let v = source.faces[hit.face].map(|i| source.vertices[i]);
+        let [w0,w1,w2] = hit.weights(v)?;
+        result.extend([hit.face as f64,w0,w1,w2,hit.squared.sqrt()]);
+    }
+    Ok(result)
+}

@@ -1,0 +1,226 @@
+#![dialect(Rust)]
+
+use crate::mesh::{Mesh, polygonize};
+
+#[derive(Clone, Copy)]
+enum Form {
+    Box([f64; 3], f64),
+    Sphere(f64),
+    Ellipsoid([f64; 3]),
+    Capsule(f64, f64),
+    Cone(f64, f64, f64),
+    Cylinder(usize, f64, f64),
+    Torus(f64, f64),
+}
+
+struct Step {
+    op: u8,
+    center: [f64; 3],
+    form: Form,
+    axes: Option<[[f64; 3]; 3]>,
+}
+
+// Colonnes de Rz Ry Rx. Le produit scalaire transpose la rotation pour revenir en local.
+fn axes(x: f64, y: f64, z: f64) -> [[f64; 3]; 3] {
+    let (a,b) = (x.to_radians().sin(), x.to_radians().cos());
+    let (c,d) = (y.to_radians().sin(), y.to_radians().cos());
+    let (e,f) = (z.to_radians().sin(), z.to_radians().cos());
+    [[d*f, d*e, -c], [a*c*f-b*e, a*c*e+b*f, a*d], [b*c*f+a*e, b*c*e-a*f, b*d]]
+}
+
+fn parse(line: &str) -> Result<Step, &'static str> {
+    let mut tokens = line.split_whitespace();
+    let op = match tokens.next() {
+        Some("+") => b'+',
+        Some("-") => b'-',
+        Some("&") => b'&',
+        _ => return Err("opération attendue : +, - ou &"),
+    };
+    let kind = tokens.next().ok_or("forme manquante")?;
+    let mut numbers = Vec::new();
+    let mut rot = None;
+    for token in tokens {
+        if token == "rot" && rot.is_none() {
+            rot = Some(numbers.len());
+            continue;
+        }
+        let v = token.parse::<f64>().map_err(|_| "nombre invalide")?;
+        if !v.is_finite() || v.abs() > 10000.0 {
+            return Err("nombre non fini ou hors de ±10 000 mm");
+        }
+        numbers.push(v);
+    }
+    let rotation = if let Some(i) = rot {
+        if numbers.len() != i+3 { return Err("rot attend trois angles en degrés"); }
+        let m = axes(numbers[i], numbers[i+1], numbers[i+2]);
+        numbers.truncate(i);
+        Some(m)
+    } else { None };
+    if numbers.len() < 4 { return Err("centre XYZ et dimensions attendus"); }
+    let center = [numbers[0], numbers[1], numbers[2]];
+    let form = match (kind, &numbers[3..]) {
+        ("box", &[x, y, z, r]) if x > 0.0 && y > 0.0 && z > 0.0 && r >= 0.0 && 2.0*r <= x.min(y).min(z) =>
+            Form::Box([x/2.0, y/2.0, z/2.0], r),
+        ("sphere", &[r]) if r > 0.0 => Form::Sphere(r),
+        ("ellipsoid", &[x,y,z]) if x > 0.0 && y > 0.0 && z > 0.0 => Form::Ellipsoid([x,y,z]),
+        ("capsule", &[r,h]) if r > 0.0 && h >= 0.0 => Form::Capsule(r, h/2.0),
+        ("cone", &[a,b,h]) if a >= 0.0 && b >= 0.0 && a+b > 0.0 && h > 0.0 => Form::Cone(a,b,h/2.0),
+        ("torus", &[r, tube]) if tube > 0.0 && r > tube => Form::Torus(r, tube),
+        ("cylx" | "cyly" | "cylz", &[r, h]) if r > 0.0 && h > 0.0 =>
+            Form::Cylinder((kind.as_bytes()[3] - b'x') as usize, r, h/2.0),
+        _ => return Err("forme, nombre de paramètres ou dimensions incorrects"),
+    };
+    Ok(Step { op, center, form, axes: rotation })
+}
+
+impl Step {
+    fn extent(&self) -> [f64; 3] {
+        let e = match self.form {
+            Form::Box(half, _) => half,
+            Form::Sphere(r) => [r; 3],
+            Form::Ellipsoid(r) => r,
+            Form::Capsule(r,h) => [r,r,r+h],
+            Form::Cone(a,b,h) => [a.max(b),a.max(b),h],
+            Form::Torus(r, tube) => [r + tube, r + tube, tube],
+            Form::Cylinder(axis, r, half) => {
+                let mut e = [r; 3];
+                e[axis] = half;
+                e
+            }
+        };
+        if let Some(m) = self.axes {
+            let mut ext = [0.0; 3];
+            for k in 0..3 {
+                ext[k] = m[0][k].abs()*e[0] + m[1][k].abs()*e[1] + m[2][k].abs()*e[2];
+            }
+            return ext;
+        }
+        e
+    }
+
+    fn distance(&self, point: [f64; 3]) -> f64 {
+        let x = point[0] - self.center[0];
+        let y = point[1] - self.center[1];
+        let z = point[2] - self.center[2];
+        let (x,y,z) = if let Some(m) = self.axes {
+            let dot = |v: [f64; 3]| v[0]*x + v[1]*y + v[2]*z;
+            (dot(m[0]),dot(m[1]),dot(m[2]))
+        } else { (x,y,z) };
+        match self.form {
+            Form::Box(half, r) => {
+                let a = x.abs() - half[0] + r;
+                let b = y.abs() - half[1] + r;
+                let c = z.abs() - half[2] + r;
+                let (u, v, w) = (a.max(0.0), b.max(0.0), c.max(0.0));
+                (u*u + v*v + w*w).sqrt() + a.max(b).max(c).min(0.0) - r
+            }
+            Form::Sphere(r) => (x*x + y*y + z*z).sqrt() - r,
+            Form::Ellipsoid([a,b,c]) => {
+                let (u,v,w) = (x/a,y/b,z/c);
+                ((u*u+v*v+w*w).sqrt()-1.0)*a.min(b).min(c)
+            }
+            Form::Capsule(r,h) => {
+                let w = (z.abs()-h).max(0.0);
+                (x*x+y*y+w*w).sqrt()-r
+            }
+            Form::Cone(a,b,h) => {
+                let dr = b-a;
+                let dh = 2.0*h;
+                let side = (((x*x+y*y).sqrt()-a)*dh-(z+h)*dr)/(dh*dh+dr*dr).sqrt();
+                side.max(z.abs()-h)
+            }
+            Form::Torus(r, tube) => {
+                let d = (x*x + y*y).sqrt() - r;
+                (d*d + z*z).sqrt() - tube
+            }
+            Form::Cylinder(axis, r, half) => {
+                let (u, v, h) = match axis { 0 => (y,z,x), 1 => (z,x,y), _ => (x,y,z) };
+                let a = (u*u + v*v).sqrt() - r;
+                let b = h.abs() - half;
+                if a > 0.0 && b > 0.0 { (a*a + b*b).sqrt() } else { a.max(b) }
+            }
+        }
+    }
+}
+
+pub fn build(text: &str, cells: u8) -> Result<Mesh, String> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let mut source = String::new();
+    let mut pile = Vec::new();
+    for (i, line) in text.lines().enumerate() {
+        let line = line.split('#').next().unwrap().trim();
+        if line.starts_with('!') {
+            if pile.len() == 16 { return Err("16 transformations maximum".to_owned()); }
+            pile.push((i+1, line));
+        } else if pile.is_empty() {
+            source.push_str(line);
+            source.push('\n');
+        } else if !line.is_empty() {
+            return Err(format!("ligne {} : écrire les transformations après la pièce", i+1));
+        }
+    }
+    let mut mesh = piece(&source, cells)?;
+    for (i, line) in pile {
+        mesh = crate::reseau::appliquer(mesh, line).map_err(|e| format!("ligne {i} : {e}"))?;
+    }
+    Ok(mesh)
+}
+
+fn piece(text: &str, cells: u8) -> Result<Mesh, String> {
+    if let Some(first) = text.lines().map(|l| l.split('#').next().unwrap().trim()).find(|l| !l.is_empty()) {
+        if first.starts_with('@') { return crate::profil::construire(text, cells); }
+    }
+    let mut steps = Vec::new();
+    let mut low = [1e6f64; 3];
+    let mut high = [-1e6f64; 3];
+    for (i, line) in text.lines().enumerate() {
+        let line = line.split('#').next().unwrap().trim();
+        if line.is_empty() { continue; }
+        if steps.len() >= 64 { return Err("64 opérations maximum".to_owned()); }
+        let s = parse(line).map_err(|e| format!("ligne {} : {}", i + 1, e))?;
+        if steps.is_empty() && s.op != b'+' {
+            return Err(format!("ligne {} : commencer par une addition", i + 1));
+        }
+        if s.op == b'+' {
+            let e = s.extent();
+            for k in 0..3 {
+                low[k] = low[k].min(s.center[k] - e[k]);
+                high[k] = high[k].max(s.center[k] + e[k]);
+            }
+        }
+        steps.push(s);
+    }
+    if steps.is_empty() { return Err("recette vide".to_owned()); }
+
+    // Une marge vide des deux côtés ferme la surface, même sur les faces planes.
+    let bounds = [low, high];
+    let width = (high[0]-low[0]).max(high[1]-low[1]).max(high[2]-low[2]);
+    let pitch = width / (cells as f64 - 2.5);
+    if pitch < 0.00001 { return Err("pièce trop petite pour cette grille".to_owned()); }
+    for k in 0..3 {
+        low[k] = (high[k] + low[k] - pitch * cells as f64) / 2.0;
+    }
+    let n = crate::points(cells);
+    let distance = |p: [f64; 3]| {
+        let mut d = 1e6f64;
+        for s in &steps {
+            let v = s.distance(p);
+            d = match s.op { b'+' => d.min(v), b'-' => d.max(-v), _ => d.max(v) };
+        }
+        d
+    };
+    let mut field = Vec::with_capacity(n*n*n);
+    for z in 0..n {
+        for y in 0..n {
+            for x in 0..n {
+                let p = [low[0] + pitch*x as f64, low[1] + pitch*y as f64, low[2] + pitch*z as f64];
+                field.push(distance(p));
+            }
+        }
+    }
+    let mesh = polygonize(n, low, pitch, &field, bounds, &distance);
+    if mesh.faces.is_empty() {
+        return Err("volume vide ou détail trop fin pour cette grille".to_owned());
+    }
+    Ok(mesh)
+}

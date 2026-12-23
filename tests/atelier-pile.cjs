@@ -1,0 +1,94 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const {pathToFileURL}=require('node:url');
+async function verifier(){
+  const {env}=process,nom=process.argv[2]||'chromium';
+  const moteur=await require(env.PLAYWRIGHT||'playwright')[nom].launch({executablePath:env.BROWSER_PATH});
+  try{
+    const p=await moteur.newPage({offline:true,viewport:{width:1366,height:840}}),erreurs=[];
+    p.on('dialog',d=>d.accept());p.on('pageerror',e=>erreurs.push(e.message));
+    p.on('request',r=>{if(/^https?:/.test(r.url()))erreurs.push(r.url())});
+    await p.goto(pathToFileURL(env.GALBE_HTML||path.join(__dirname,'../dist/galbe.html')).href);
+    const el=id=>p.locator('#'+id),clic=id=>el(id).press('Enter');
+    const ouvrir=async(nom,objet)=>{
+      await el('fichierScene').setInputFiles(path.join(__dirname,'../examples/'+nom+'.json'));
+      await p.getByRole('button',{name:objet,exact:true}).press('Enter');
+      const [d]=await Promise.all([p.waitForEvent('download'),clic('glbAnime')]);
+      const glb=fs.readFileSync(await d.path());
+      if(env.EXPORT_DIR)fs.writeFileSync(path.join(env.EXPORT_DIR,process.argv[2]+'-'+nom+'.glb'),glb);
+      const g=require('../dist/galbe-agent.cjs');
+      const recette=JSON.parse(fs.readFileSync(path.join(__dirname,'../examples/'+nom+'.json')));
+      const vide={galbeScene:1,actif:0,objets:[]};
+      const {scene}=g.traiterOrdre(vide,recette);
+      assert(glb.equals(g.exporterSceneAnimee(scene)),nom+' : export différent entre atelier et Node');
+    };
+    const lire=async()=>{
+      const [d]=await Promise.all([p.waitForEvent('download'),el('sauverScene').press('Control+s')]);
+      return JSON.parse(fs.readFileSync(await d.path()));
+    };
+    await p.waitForFunction(()=>document.querySelector('#stats').textContent.length);
+    await clic('scene');await ouvrir('Capteur','Tête optique');
+    const depart=await lire();
+    assert.equal(depart.galbeScene,18);assert.equal(depart.objets[1].attache.cible,1);
+    assert(await el('trp0').isDisabled());assert.match(await el('supportFace').textContent(),/Support mobile/);
+    const position=+(await el('trp0').inputValue());
+    await el('axeTemps').evaluate(n=>{n.value='1';n.dispatchEvent(new Event('input',{bubbles:true}))});
+    const animee=+(await el('trp0').inputValue());
+    assert(Math.abs(animee-position)>4);
+    await clic('detacherFace');
+    const detache=(await lire()).objets[1];
+    assert(!detache.attache);assert(await el('trp0').isEnabled());
+    assert(Math.abs(detache.p[0]-animee)<1e-4);
+    await p.keyboard.press('Control+z');await clic('cuireAttache');
+    const cuit=(await lire()).objets[1];
+    assert(!cuit.attache&&cuit.mouvement.actions[0].pistes[0].cles.length===61);
+    await ouvrir('CoquePile','Lame flexible');
+    const initial=await lire(),piece=initial.objets[0];
+    assert.equal(piece.squelette.poids.length,4*45);
+    assert.equal(await el('listePile').locator('.couche').count(),2);
+    await el('listePile').getByLabel('Décalage de l’épaisseur').fill('0.4');
+    await el('listePile').getByLabel('Décalage de l’épaisseur').press('Tab');
+    assert.equal((await lire()).objets[0].pile[1].decalage,.4);
+    await clic('appliquerPile');
+    const final=await lire(),lame=final.objets[0];
+    assert(!lame.pile.length);assert.equal(lame.squelette.poids.length,4*2*33*17);
+    assert.equal(final.bases[lame.base].uv.length,2*final.bases[lame.base].faces.length);
+    await p.keyboard.press('Control+z');assert.equal((await lire()).galbeScene,18);
+    await ouvrir('Lame','Lame flexible');
+    const animeeV19=await lire();
+    assert.equal(animeeV19.galbeScene,19);
+    assert.deepEqual(animeeV19.objets[0].pile[1].cles,[{t:.75,valeur:3},{t:1.75,valeur:.75}]);
+    await clic('appliquerPile');
+    const appliquee=(await lire()).objets[0];
+    assert(!appliquee.pile.length&&appliquee.formes[0].nom==='Épaisseur');
+    assert.equal(appliquee.affectation.length,2240);
+    assert.equal(appliquee.affectation.filter(i=>i===1).length,1120);
+    await p.keyboard.press('Control+z');assert.deepEqual(await lire(),animeeV19);
+    await ouvrir('PasVariable','↳ Pale nord');
+    const helice=await lire();
+    assert.equal(helice.galbeScene,21);
+    await clic('appliquerPile');
+    const pale=(await lire()).objets[1];
+    assert(!pale.pile.length&&pale.formes.length>1&&pale.formes.length<=8);
+    await p.keyboard.press('Control+z');assert.deepEqual(await lire(),helice);
+    await ouvrir('Volute','Ruban');
+    const ruban=await lire();
+    assert.equal(ruban.galbeScene,20);
+    assert.match(await el('listePile').textContent(),/Torsion · ° · 2 clés/);
+    await clic('figerPose');
+    assert.match(await el('avertScene').textContent(),/clés de pile/);
+    assert.deepEqual(await lire(),ruban);
+    await clic('appliquerPile');
+    const volute=(await lire()).objets[0];
+    assert(!volute.pile.length&&volute.formes.length>1);
+    await p.keyboard.press('Control+z');assert.deepEqual(await lire(),ruban);
+    for(const width of [1280,390,320]){
+      await p.setViewportSize({width,height:820});
+      assert(await el('listePile').evaluate(n=>n.clientWidth>0&&n.scrollWidth<=n.clientWidth+1));
+      assert.equal(await el('listePile').getByLabel('Valeur Torsion · ° · 2 clés').inputValue(),'-60');
+    }
+    assert.deepEqual(erreurs,[]);
+    console.log(nom,'V18 à V21, GLB identiques à Node, attache, détachement, cuisson, pile, poids, décalage et annulation hors ligne OK.');
+  }finally{await moteur.close()}
+}
+verifier().catch(e=>{console.error(e);process.exitCode=1});

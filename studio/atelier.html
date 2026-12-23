@@ -1,0 +1,704 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Galbe · Atelier 3D</title>
+<style>
+*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;display:grid;grid-template-rows:auto minmax(0,1fr);background:#101215;color:#f4f3ef;font:14px/1.4 system-ui,sans-serif;color-scheme:dark;--line:#2e3136;--accent:#ffa866;--ink:#aeb3bb;--panel:#181a1e}
+header,.row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+header{padding:8px 12px;border-bottom:1px solid var(--line);background:var(--panel)}
+.logo{display:flex;align-items:center;gap:7px;font-size:19px;font-weight:720;letter-spacing:-.6px;margin-right:6px}.spacer{flex:1}
+button,select,input,textarea{background:#24272b;border:1px solid #3b3e42;border-radius:7px;color:inherit;font:inherit;min-height:36px;padding:5px 10px}
+button,select{cursor:pointer}button:hover:not(:disabled),select:hover{border-color:#989898}button:disabled{opacity:.4;cursor:default}
+button[aria-pressed=true]{color:var(--accent);border-color:#935935;background:#36271f}
+button.primary{color:#211b16;background:var(--accent);font-weight:650;border-color:transparent}button.primary:hover:not(:disabled){background:#ffbc85}
+:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#name{width:150px;background:transparent;border-color:transparent;font-weight:600}#name:hover,#name:focus{border-color:#3b3e42}
+main{display:grid;grid-template-columns:250px minmax(0,1fr) 290px;min-height:0}
+nav,aside{background:var(--panel);overflow:auto;padding:14px;min-width:0}nav{border-right:1px solid var(--line)}aside{border-left:1px solid var(--line)}
+h2{font:600 11px/1 ui-monospace,monospace;text-transform:uppercase;letter-spacing:1.2px;color:var(--ink);margin:14px 0 8px}h2:first-child{margin-top:0}
+#modelRight>section+section{border-top:1px solid var(--line);margin-top:16px;padding-top:16px}
+.hint,#externe{color:var(--ink);font-size:13px;margin:8px 0}
+.viewport{position:relative;min-width:0;min-height:0;overflow:hidden;background:radial-gradient(ellipse at 42% 42%,#353b42,#191c21 75%)}
+.viewport:before{content:'';position:absolute;inset:0;background-image:radial-gradient(#b8c5dc29 1px,transparent 1.1px);background-size:22px 22px}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+.tools{position:absolute;top:10px;display:flex;gap:4px}.tools.l{left:10px}.tools.r{right:10px}
+.tools button{background:#12151ad9;min-width:36px;padding-inline:8px}
+.tools button[aria-pressed=true]{background:#36271f}
+#fit svg{display:block;margin:auto}
+#props button{padding:5px 2px;font-size:12px}
+#steps button[aria-pressed=true]{border-color:#935935;background:#30251f}
+#steps span{overflow:hidden;text-overflow:ellipsis}
+#steps[hidden]{display:none}
+#stats{font-weight:600;white-space:nowrap;color:#e8e9eb}
+#aide{position:absolute;bottom:26px;font:12px system-ui}
+#axes label{grid-template-columns:16px minmax(0,1fr) 48px;align-items:center}
+#axes output{text-align:right;font-variant-numeric:tabular-nums}
+#axes input{margin:0}
+#transform{margin-top:22px;border-top:1px solid var(--line);padding-top:16px}
+#externe{overflow-wrap:anywhere}
+#new{margin-left:auto}
+#error{position:absolute;left:10px;right:10px;top:56px;margin:0;background:#3a1d14;border:1px solid #9a4a2c;color:#ffd0bb;padding:8px 12px;border-radius:7px}#error:empty{display:none}
+.status{position:absolute;left:84px;right:12px;bottom:8px;display:flex;justify-content:space-between;align-items:end;gap:10px;font:12px ui-monospace,monospace;color:var(--ink);pointer-events:none;font-variant-numeric:tabular-nums}
+#bar{border:solid var(--ink);border-width:0 1px 1px;height:6px;margin-top:2px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.grid.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+#steps{display:grid;gap:4px;margin:10px 0}
+#steps button{display:grid;grid-template-columns:20px minmax(0,1fr);column-gap:6px;text-align:left;background:transparent;border-color:var(--line)}
+#steps b{grid-row:span 2;align-self:center;font:600 16px ui-monospace,monospace}#steps small{color:var(--ink);font:11px ui-monospace,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+label{display:grid;gap:3px;font-size:12px;color:var(--ink);margin-top:6px}label input,label select{width:100%;min-width:0;color:#f4f3ef;font-size:14px}
+input[type=range]{accent-color:var(--accent);padding:0;border:0;background:none;width:100%;cursor:pointer}
+textarea{width:100%;min-height:170px;resize:vertical;font:12px/1.5 ui-monospace,monospace;white-space:pre;overflow:auto}
+#swatches button{border-color:transparent;padding:4px;background:none;border-radius:50%;width:36px}
+#swatches button:before{content:'';display:block;border-radius:50%;width:26px;height:26px;background:var(--paint)}
+#swatches button[aria-pressed=true]{box-shadow:inset 0 0 0 1px #fff}
+@media(max-width:1120px){#aide{display:none}.tools.r{flex-direction:column}#error{right:60px}}
+@media(max-width:980px){html,body{height:auto}body{display:block}main{grid-template-columns:100%}.viewport{height:62dvh;min-height:320px;order:-1}
+nav,aside{border:0;border-top:1px solid var(--line);overflow:visible}button,select,input{min-height:44px}.tools button{min-width:44px}.tools.r{flex-direction:column}#error{right:64px}.spacer{display:none}#name{flex:1}#aide{display:none}}
+@media(max-width:570px){#stats{white-space:normal}.tools.l{gap:2px}.tools.l button{padding-inline:4px}.tools.r{top:64px}.status{font-size:11px}}
+body{grid-template-rows:auto auto minmax(0,1fr)}
+[hidden]{display:none!important}
+#modes{display:flex;align-items:center;gap:3px;padding:5px 12px;border-bottom:1px solid var(--line);background:#131519}
+#modes button{border:0;background:transparent;min-height:32px;color:#c5c9d0;border-radius:6px;padding:6px 12px;font-weight:550}
+#modes button:hover{background:#262a30}
+#modes [aria-pressed=true]{color:var(--accent);background:#36271f}
+#modes .spacer{display:block}
+#modes #project{color:var(--accent);border:1px solid #6d4730}
+.stage{display:grid;grid-template-rows:minmax(0,1fr) auto;min-width:0;min-height:0}
+#preview{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain;pointer-events:none;background:#111317}
+#preview.alpha{background:repeating-conic-gradient(#282b30 0% 25%,#33373d 0% 50%) 0 0/24px 24px}
+#preview:not([hidden])~.status{display:none}
+#progressBox{position:sticky;bottom:0;background:var(--panel);padding:10px 0}
+#brushCursor{position:absolute;pointer-events:none;border:1.5px solid #ffbd82;border-radius:50%;box-shadow:0 0 0 1px #0006;transform:translate(-50%,-50%);background:#ffbb7814}
+#brushCursor:after{content:'';position:absolute;top:50%;left:50%;background:#ffe5cb;width:3px;height:3px;border-radius:50%}
+#timeline{min-width:0;padding:12px 16px;background:#1a1d21;border-top:1px solid #383b42}
+#timeline input{margin:0;display:block}
+#keys{position:relative;height:22px;margin:0 9px}
+#keys button{position:absolute;transform:translateX(-50%);min-height:22px;padding:0 4px;background:none;border:0;color:#e0e4eb}
+#keys button[aria-pressed=true]{color:var(--accent)}
+#timeText{font:12px ui-monospace,monospace;font-variant-numeric:tabular-nums}
+#toolbox button,#inspector button{font-size:13px}
+.picker{display:grid;gap:7px}.picker button{padding:10px;display:flex;gap:11px;align-items:center;text-align:left}
+.picker b{font-weight:560;display:block}.picker small{display:block;font-size:12px;color:var(--ink);margin-top:2px}
+#materials small{font-size:11px}
+.picker svg{width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:1.45;flex:none}
+.sample{width:29px;height:29px;border-radius:50%;background:radial-gradient(circle at 30% 23%,#fff,var(--paint) 34%,#14161b 98%);box-shadow:inset -2px -1px 5px #1010164a;flex:none}
+.group+.group{border-top:1px solid var(--line);margin-top:18px;padding-top:15px}
+.wide{display:block;width:100%;margin-top:9px}
+.check{display:flex;align-items:center;gap:7px;font-size:14px;color:#e8e8e8}
+.check input{width:16px;min-height:auto;height:16px;accent-color:var(--accent)}
+.range{grid-template-columns:1fr auto;align-items:center}.range input{grid-column:span 2;margin:0}
+.range output{font-variant-numeric:tabular-nums;color:#ddd}
+#tint{height:40px;padding:3px}
+.keylist{display:grid;gap:4px;max-height:215px;overflow:auto}
+.keylist button{display:flex;justify-content:space-between;align-items:center}
+progress{accent-color:var(--accent);width:100%}
+.warning{font-size:13px;color:var(--accent);margin-bottom:10px}
+.busy #view{cursor:wait}
+#error{pointer-events:none}
+@media(max-width:980px){.stage{order:-1;grid-template-rows:auto auto}.viewport{order:initial}.picker{grid-template-columns:repeat(2,minmax(0,1fr))}#modes{flex-wrap:wrap}}
+@media(max-width:630px){#modes{display:grid;grid-template-columns:1fr 1fr;gap:4px}#modes #project{grid-column:span 2}#modes .spacer{display:none}.picker button{padding:7px;gap:5px}.picker svg{width:20px}.picker small{font-size:11px}}
+#projectionFilm{margin:0;padding:0;width:100%;height:100%;max-width:none;max-height:none;border:0;background:#101213}
+#projectionFilm iframe{width:100%;height:100%;border:0;display:block}
+</style>
+<header>
+<div class="logo"><svg width="26" height="26" viewBox="0 0 36 36" aria-hidden="true"><path fill="#ffa866" fill-rule="evenodd" d="M18 1 34 10V26L18 35 2 26V10ZM18 8 8 14V23L18 29 28 23V19H17V14H28Z"/></svg>Galbe</div>
+<input id="name" aria-label="Nom de la pièce" maxlength="60" spellcheck="false">
+<select id="examples" aria-label="Ouvrir un exemple"><option value="">Exemples…</option></select>
+<button id="undo" aria-label="Annuler" title="Annuler (Ctrl/⌘ Z)">↶</button>
+<button id="redo" aria-label="Rétablir" title="Rétablir (Ctrl/⌘ Maj Z)">↷</button>
+<span class="spacer"></span>
+<button id="open" title="Ouvrir un projet, une recette ou un maillage OBJ ou STL">Ouvrir…</button><input id="file" type="file" accept=".galbe3d,.galbe,.obj,.stl" hidden>
+<select id="format" aria-label="Format d’export"><option value="obj">OBJ</option><option value="stl">STL</option><option value="galbe">Recette seule</option></select>
+<button id="save" class="primary">Exporter ↓</button>
+</header>
+<div id="modes" role="group" aria-label="Espaces de travail">
+<button data-mode="model" aria-pressed="true">Modélisation</button>
+<button data-mode="sculpt" aria-pressed="false">Sculpture</button>
+<button data-mode="anim" aria-pressed="false">Animation</button>
+<button data-mode="render" aria-pressed="false">Rendu</button>
+<button id="scene">Scène</button>
+<button id="cinema">Cinéma</button>
+<span class="spacer"></span><button id="project" title="Enregistrer le projet complet (.galbe3d)">Enregistrer le projet</button>
+</div>
+<main>
+<nav aria-label="Construction">
+<div id="toolbox" hidden>
+<div data-panel="sculpt">
+ <section class="group"><h2>Pinceaux</h2><div class="picker" id="brushes"></div></section>
+ <section class="group"><h2>Surface</h2>
+ <button class="wide" id="subdivide">Subdiviser × 4</button><p class="hint" id="density"></p>
+ <button class="wide" id="resetSculpt">Retrouver la forme initiale</button></section>
+</div>
+<div data-panel="anim">
+ <section class="group"><h2>Images clés</h2><div class="keylist" id="keylist"></div>
+ <button class="primary wide" id="setKey">Ajouter une clé</button>
+ <button class="wide" id="removeKey">Supprimer la clé</button></section>
+ <section class="group"><h2>Mouvements</h2>
+ <button id="turntable" class="wide">Rotation à 360°</button>
+ <button id="float" class="wide">Flottement</button>
+ <button id="clearKeys" class="wide">Effacer les clés</button>
+ <p class="hint">Les mouvements remplacent les clés de la piste. Annuler restaure la piste précédente.</p></section>
+ <section class="group"><h2>Lecture</h2>
+ <label>Durée, en secondes<input id="duration" type="number" min="1" max="8" step="1" value="3"></label>
+ <label>Interpolation<select id="easing"><option value="smooth">Douce</option><option value="linear">Linéaire</option><option value="step">Par paliers</option></select></label>
+ <label class="check"><input id="loop" type="checkbox" checked>Lire en boucle</label></section>
+</div>
+<div data-panel="render">
+ <section class="group"><h2>Matières</h2><div class="picker" id="materials"></div>
+ <label>Couleur de base<input id="tint" type="color" value="#f96a2a"></label>
+ <div id="surface"></div></section>
+ <section class="group"><h2>Éclairage</h2><div id="lights"></div></section>
+</div>
+</div>
+<div id="modelLeft">
+<div id="locked" class="warning" hidden>La sculpture est conservée. Pour modifier la construction, retrouve la forme initiale dans Sculpture.</div>
+<div class="row"><h2>Solides</h2><button id="new" title="Nouvelle pièce à partir d’un cube">Nouveau</button></div>
+<div id="construction">
+<div class="grid two" id="add"></div>
+<h2>Arbre d’opérations</h2>
+<p id="externe" hidden><span></span> <button id="retour">Revenir à la recette</button></p>
+<div id="steps"></div>
+<div class="row">
+<button id="up" aria-label="Monter l’opération" title="Monter">↑</button>
+<button id="down" aria-label="Descendre l’opération" title="Descendre">↓</button>
+<button id="dup">Dupliquer</button><button id="del" title="Supprimer (Suppr)">Supprimer</button></div>
+</div>
+<section id="transform">
+<h2>Échelle du maillage</h2>
+<div id="axes"></div>
+<button id="reset">Rétablir 100 %</button>
+<p class="hint">L’échelle s’applique à l’OBJ et au STL. La recette conserve ses dimensions d’origine.</p>
+</section>
+</div>
+</nav>
+<div class="stage">
+<section class="viewport" aria-label="Vue 3D">
+<canvas id="view" tabindex="0" aria-label="Vue 3D. Glisser ou flèches pour tourner, Maj-glisser pour déplacer, + et − pour zoomer, 1, 3 et 7 pour les vues de face, de droite et de dessus.">Aperçu 3D de la pièce</canvas>
+<img id="preview" alt="Rendu de la pièce" hidden>
+<div id="brushCursor" hidden></div>
+<div class="tools l" id="views"></div>
+<div class="tools r">
+<button id="wire" aria-label="Fil de fer" title="Fil de fer (Z)" aria-pressed="false">△</button>
+<button id="out" aria-label="Éloigner" title="Éloigner (−)">−</button>
+<button id="in" aria-label="Rapprocher" title="Rapprocher (+)">+</button>
+<button id="fit" aria-label="Cadrer la pièce" title="Cadrer (Origine)"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path stroke="currentColor" fill="none" stroke-width="1.5" d="M1 6V1H6M10 1H15V6M15 10V15H10M6 15H1V10"/></svg></button>
+<button id="move" aria-label="Déplacer le solide" title="Déplacer le solide sélectionné (G)" aria-pressed="false">G</button></div>
+<p id="error" role="alert"></p>
+<div class="status"><span id="aide">Glisser pour tourner · Maj pour décaler la vue · G pour déplacer le solide</span>
+<span id="stats" aria-live="polite"></span><div><span id="scale"></span><div id="bar"></div></div></div>
+</section>
+<section id="timeline" hidden>
+ <div class="row"><button id="play">Lecture</button><button id="start" title="Revenir au début">Début</button>
+ <span id="timeText"></span><span class="spacer"></span><button id="recordKey" title="Enregistrer la pose à cette position">◆ Clé</button></div>
+ <input id="time" type="range" min="0" max="3" step="0.01" value="0" aria-label="Temps en secondes">
+ <div id="keys"></div>
+</section>
+</div>
+<aside>
+<div id="inspector" hidden>
+<div data-panel="sculpt">
+ <section class="group"><h2>Réglages du pinceau</h2><div id="brushSettings"></div>
+ <label class="check"><input type="checkbox" id="mirror">Symétrie sur X</label></section>
+ <section class="group"><h2>Gestes</h2>
+ <p class="hint">Glisser sur la pièce pour sculpter. Alt ou clic droit pour tourner. Maj pour déplacer la vue.</p>
+ <p class="hint">Les boutons Annuler et Rétablir traitent un geste entier. Les modifications restent dans le projet et les exports OBJ et STL.</p>
+ <button id="rotateTool" class="wide" aria-pressed="false">Tourner la vue</button>
+ <p role="status" id="brushNote" class="warning"></p></section>
+</div>
+<div data-panel="anim">
+ <section class="group"><h2>Pose de l’objet</h2><div id="poseFields"></div>
+ <button id="resetPose" class="wide">Remettre l’objet au centre</button>
+ <p class="hint">Oriente la vue et règle la pose, puis enregistre une clé. Les angles de l’objet peuvent dépasser 360°.</p></section>
+ <section class="group"><h2>Animation PNG</h2>
+ <label>Images par seconde<select id="fps"><option>8</option><option selected>12</option><option>24</option></select></label>
+ <label>Largeur<select id="movieWidth"><option>320</option><option selected>480</option><option>720</option></select></label>
+ <label>Qualité<select id="movieQuality"><option value="fast">Aperçu rapide</option><option value="ray">Rendu avec éclairage</option></select></label>
+ <button id="movie" class="primary wide">Exporter l’animation</button>
+ <p id="movieInfo" class="hint"></p></section>
+</div>
+<div data-panel="render">
+ <section class="group"><h2>Studio</h2>
+ <label>Fond<select id="backdrop"><option value="studio">Studio</option><option value="dark">Graphite</option><option value="light">Lumineux</option><option value="transparent">Transparent</option></select></label>
+ <label>Cadrage<select id="ratio"><option value="1">Carré · 1:1</option><option value="1.7777777777777777">Paysage · 16:9</option><option value="0.8">Portrait · 4:5</option></select></label>
+ <label>Largeur<select id="resolution"><option>512</option><option selected>960</option><option>1600</option></select></label>
+ <label>Échantillons par pixel<select id="samples"><option value="1">1 · Essai</option><option value="4" selected>4 · Standard</option><option value="12">12 · Finition</option></select></label></section>
+ <section class="group"><h2>Lancer de rayons</h2>
+ <button class="primary wide" id="renderNow">Calculer l’image</button>
+ <button class="wide" id="png" disabled>Enregistrer le PNG</button>
+ <p class="hint" role="status" id="renderNote"></p>
+ <p class="hint">L’aperçu se recalcule après chaque geste. Le calcul final reprend la pose active et les réglages ci-dessus.</p></section>
+</div>
+<div id="progressBox" hidden><progress max="1" id="progress"></progress><p class="hint" id="jobNote" role="status"></p><button class="wide" id="cancel">Annuler le calcul</button></div>
+</div>
+<div id="modelRight">
+<section id="props"></section>
+<section><h2>Maillage</h2>
+<label>Détail <output id="cells"></output><input id="detail" type="range" min="12" max="96" value="36"></label></section>
+<section><h2>Teinte de l’aperçu</h2><div id="swatches" class="row"></div></section>
+<section><h2>Recette</h2>
+<textarea id="recipe" maxlength="16384" spellcheck="false" aria-label="Recette, une opération par ligne" aria-describedby="syntaxe"></textarea>
+<p class="hint" id="syntaxe">+ ajoute, - retire, &amp; croise · centre XYZ puis dimensions en mm et rotation facultative rot X Y Z en degrés. Une ligne @ crée un profil indépendant.</p>
+<p class="hint">Exporter → Recette conserve le modèle éditable. Le navigateur ne garde qu’une copie de travail.</p></section>
+</div>
+</aside>
+</main>
+<!--ASSEMBLAGE-->
+<dialog id="projectionFilm" aria-label="Cinéma"><iframe id="plateauFilm" title="Galbe Cinéma"></iframe></dialog>
+<script>
+'use strict';
+/*RENDU*/
+/*MAIN*/
+/*MOTEUR*/
+const models=/*MODELES*/[];
+{
+const $=id=>document.getElementById(id);
+const creer=(tag,props,...kids)=>{
+  const n=document.createElement(tag);
+  for(const [k,v] of Object.entries(props)) k in n ? n[k]=v : n.setAttribute(k,v);
+  n.append(...kids); return n;
+};
+const presser=(b,on)=>b.setAttribute('aria-pressed',!!on);
+const fr=v=>v.toLocaleString('fr-FR',{maximumFractionDigits:2});
+// Nom affiché, dimensions après le centre XYZ, valeurs d’un nouveau solide.
+const FORMES={box:['Boîte',['Largeur X','Profondeur Y','Hauteur Z','Arrondi'],[30,30,30,2]],sphere:['Sphère',['Rayon'],[18]],
+  cone:['Cône',['Rayon bas','Rayon haut','Hauteur'],[15,5,30]],capsule:['Capsule',['Rayon','Entre centres'],[9,28]],
+  ellipsoid:['Ellipsoïde',['Rayon X','Rayon Y','Rayon Z'],[22,12,16]],
+  cylx:['Cylindre X',['Rayon','Longueur'],[10,40]],cyly:['Cylindre Y',['Rayon','Longueur'],[10,40]],
+  cylz:['Cylindre Z',['Rayon','Longueur'],[10,40]],torus:['Tore',['Rayon','Tube'],[22,5]]};
+const forme=k=>Object.hasOwn(FORMES,k)?FORMES[k]:null;
+const profils={tour:['Révolution',['Segments'],'RZ'],extrude:['Extrusion',['Hauteur'],'XY'],
+  vis:['Vis',['Segments','Tours','Pas'],'RZ'],grille:['Grille',['Sommets X','Sommets Y','Largeur','Profondeur'],''],
+  sections:['Sections elliptiques',['Segments'],['X','Y','Z','Rx','Ry']],
+  pignon:['Pignon',['Dents','Module','Épaisseur','Rayon d’alésage','Segments par flanc'],''],
+  ico:['Icosphère',['Rayon','Niveau'],''],
+  tube:['Tube',['Rayon','Segments'],'XYZ'],bezier:['Bézier',['Rayon','Segments','Pas par arc'],'XYZ']};
+const profil=e=>e?.op==='@'&&Object.hasOwn(profils,e.kind)?profils[e.kind]:null;
+const transfos={ligne:['Réseau linéaire','Copies','ΔX','ΔY','ΔZ'],radial:['Réseau radial','Copies','Angle (°)','ΔZ'],
+  tourner:['Rotation (°)','X','Y','Z'],deplacer:['Déplacement','X','Y','Z'],echelle:['Échelle','X','Y','Z'],miroir:['Miroir','Axe','Position']};
+const transfo=e=>e?.op==='!'&&Object.hasOwn(transfos,e.kind)?transfos[e.kind]:null;
+const OPS=[['+','Ajouter','+'],['-','Retirer','−'],['&','Croiser','&']];
+const view=$('view'), ctx=view.getContext('2d');
+
+// L’état est la recette elle-même : l’arbre et les champs n’en sont que des vues.
+let hist=[{t:models[0].recipe,d:36}];
+let at=0, cle=null, sel=0, E=[], externe=null, timer=0;
+let mesh, cam, recadrer=true, az=.68, el=.53, zoom=.53, pan=[0,0], drag=null, frame=0, fallback=0, wire=false, color=[249,106,42];
+let valide=false, move=false, origine, facteurs=[1,1,1], echelleRecette;
+$('name').value=models[0]?.name??'Nœud';
+try{
+  const s=JSON.parse(localStorage.getItem('galbe'));
+  if(typeof s.t==='string'&&s.t.length<=16384&&Number.isInteger(s.d)&&s.d>=12&&s.d<=96){
+    hist=[{t:s.t,d:s.d}];$('name').value=String(s.n??'').slice(0,60);
+    if(Array.isArray(s.f)&&s.f.length===3&&s.f.every(x=>Number.isFinite(x)&&x>=.25&&x<=2)) facteurs=s.f;
+  }
+}catch{}
+const etat=()=>hist[at];
+function etapes(text){
+  return text.split('\n').flatMap((raw,i)=>{
+    const cut=raw.indexOf('#'), [op,kind,...v]=(cut<0?raw:raw.slice(0,cut)).trim().split(/\s+/);
+    return op?[{i,op,kind,v,com:cut<0?'':' '+raw.slice(cut)}]:[];
+  });
+}
+function deplacementPossible(){
+  return !externe&&!!E[sel]&&!E.some(x=>x.op==='@'||x.op==='!');
+}
+// Une même clé fusionne les frappes successives en une seule étape d’annulation.
+function valider(s,key,source){
+  if(s.t===etat().t&&s.d===etat().d&&!externe){if(recadrer)maj();return;}
+  if(key&&key===cle) hist[at]=s; else{hist.splice(at+1,Infinity,s);if(hist.length>200)hist.shift();at=hist.length-1;}
+  cle=key; if(externe){externe=null;recadrer=true;reglerEchelle([1,1,1]);}
+  maj(source);
+}
+function modifier(change,key,source){
+  const lines=etat().t.split('\n'); change(lines);
+  valider({t:lines.join('\n'),d:etat().d},key,source);
+}
+function retourRecette(){
+  externe=null; recadrer=true; reglerEchelle(echelleRecette); maj();
+}
+function aller(n){
+  if(mode==='sculpt') return historiqueSculpt(n);
+  if(mode==='anim') return historiqueAnim(n);
+  if(mode!=='model'||sculpte()) return;
+  if(externe) return retourRecette();
+  if(hist[at+n]){at+=n;cle=null;maj();}
+}
+function maj(source){
+  const s=etat(); E=etapes(s.t); sel=Math.max(0,Math.min(sel,E.length-1));
+  const e=externe?null:E[sel];
+  $('externe').hidden=!externe; $('externe').firstChild.textContent='Maillage importé : '+externe+'.';
+  $('steps').hidden=!!externe;
+  const trace=E.some(x=>x.op==='@');
+  for(const button of $('add').children) button.disabled=!!externe||trace;
+  $('detail').disabled=!!externe||trace;$('recipe').disabled=!!externe;
+  $('format').lastElementChild.disabled=!!externe;
+  if(externe&&$('format').value==='galbe') $('format').value='obj';
+  $('move').disabled=!deplacementPossible(); if($('move').disabled) mouvement(false);
+  $('steps').replaceChildren(...E.slice(0,65).map((x,n)=>{
+    const b=creer('button',{onclick(){sel=n;maj('arbre');}},
+      creer('b',{textContent:x.op==='@'||x.op==='!'?x.op:OPS.find(o=>o[0]===x.op)?.[2]??'?'}),
+      creer('span',{textContent:transfo(x)?.[0]??profil(x)?.[0]??forme(x.kind)?.[0]??(x.kind||'Ligne incomplète')}),
+      creer('small',{textContent:profil(x)?'Profil paramétrique':x.v.slice(0,3).join(' ')+' · '+x.v.slice(3).join(' × ')}));
+    presser(b,x===e); return b;
+  }));
+  if(source==='arbre') $('steps').children[sel]?.focus();
+  $('up').disabled=!e||!sel; $('down').disabled=!e||sel===E.length-1; $('dup').disabled=!e||trace;$('del').disabled=!e;
+  if(source!=='props') proprietes(e);
+  if(source!=='texte') $('recipe').value=s.t;
+  $('detail').value=s.d; $('cells').value=trace?'Réglé par le profil':s.d+' cellules par axe';
+  boutonsHistorique();
+  if(source==='arbre'){redraw();return;}
+  valide=false; actualiserExport(); redraw();
+  clearTimeout(timer); if(!externe) timer=setTimeout(calculer,s.d>56?160:20);
+}
+function sauver(){ if(!valide||externe||sculpte()) return; try{localStorage.setItem('galbe',JSON.stringify({...etat(),n:$('name').value,f:facteurs}));}catch{} }
+function actualiserExport(){
+  $('save').disabled=!valide&&$('format').value!=='galbe';
+  $('project').disabled=!valide;
+  for(const b of document.querySelectorAll('[data-mode]')) b.disabled=!valide&&b.dataset.mode!=='model';
+}
+$('format').onchange=actualiserExport;
+function calculer(){
+  try{
+    const m=fabriquer(etat().t,etat().d);
+    montrer(preparer(m.pos,m.faces));
+  }catch(e){ $('error').textContent=e.message+(mesh?' — la dernière pièce valide reste affichée.':''); }
+}
+function montrer(m){
+  initialiserMaillage(m); valide=true; actualiserExport(); sauver(); $('error').textContent='';
+  if(recadrer||!cam) cadrer();
+  mesurer();
+}
+function mesurer(){
+  if(!mesh) return;
+  $('stats').textContent=fr(mesh.faces.length/3)+' triangles · '+mesh.size.map((v,k)=>fr(v*facteurs[k])).join(' × ')+' mm';
+  redraw();
+}
+function reglerEchelle(f){
+  facteurs=f;
+  for(const [k,label] of Array.from($('axes').children).entries()){
+    label.querySelector('input').value=Math.round(100*f[k]);
+    label.querySelector('output').value=Math.round(100*f[k])+' %';
+  }
+  mesurer();
+}
+for(const [k,axis] of [...'XYZ'].entries()){
+  const slider=creer('input',{type:'range',min:25,max:200,'aria-label':'Échelle '+axis,oninput(){
+    facteurs[k]=this.valueAsNumber/100; reglerEchelle(facteurs); sauver();
+  }});
+  $('axes').append(creer('label',{},axis,slider,creer('output',{})));
+}
+reglerEchelle(facteurs);
+$('reset').onclick=()=>{reglerEchelle([1,1,1]);sauver();};
+// La caméra garde son cadrage pendant l’édition : la pièce ne saute pas à chaque valeur.
+function cadrer(){
+  if(!mesh) return;
+  recadrer=false; cam={mid:mesh.mid.slice(),size:Array(3).fill(Math.max(...mesh.size.map((x,k)=>x*facteurs[k])))}; pan=[0,0]; zoom=.53; redraw();
+}
+
+function proprietes(e){
+  const box=$('props');
+  if(!e) return box.replaceChildren(creer('p',{className:'hint',textContent:externe?'Maillage importé. Sculpture, animation et rendu disponibles.':'Ajoutez un solide pour commencer.'}));
+  const ecrire=(key,source)=>modifier(l=>l[e.i]=e.op+' '+e.kind+' '+e.v.join(' ')+e.com,key,source);
+  const ops=creer('div',{className:'grid',role:'group','aria-label':'Opération'},...OPS.map(([o,nom,signe])=>{
+    const b=creer('button',{textContent:signe+' '+nom,onclick(){e.op=o;Array.from(ops.children,(c,i)=>presser(c,OPS[i][0]===o));ecrire(null,'props');}});
+    presser(b,e.op===o); return b;
+  }));
+  const select=creer('select',{onchange(){
+    const k=select.value;
+    const rot=e.v.indexOf('rot');
+    if(!(k.startsWith('cyl')&&e.kind?.startsWith('cyl'))) e.v=[0,1,2].map(j=>e.v[j]??0).concat(FORMES[k][2],rot<0?[]:e.v.slice(rot));
+    e.kind=k; ecrire(); $('props').querySelector('select').focus();
+  }},...Object.entries(FORMES).map(([k,f])=>creer('option',{value:k,textContent:f[0]})));
+  select.value=forme(e.kind)?e.kind:'';
+  const champ=(nom,j)=>creer('label',{},nom,creer('input',{type:'number',step:'any',inputMode:'decimal',value:e.v[j]??'',oninput(){
+    if(this.value===''||!Number.isFinite(this.valueAsNumber)) return;
+    for(let k=0;k<j;k++) e.v[k]??=0;
+    e.v[j]=this.value; ecrire('p'+e.i+':'+j,'props');
+  }}));
+  const tr=transfo(e);
+  if(tr){
+    const champs=tr.slice(1).map(champ);
+    if(e.kind==='miroir'){
+      const axe=creer('select',{onchange(){e.v[0]=axe.value;ecrire()}},...[...'xyz'].map(k=>creer('option',{value:k,textContent:k.toUpperCase()})));
+      axe.value=e.v[0];champs[0]=creer('label',{},'Axe',axe);
+    }
+    return box.replaceChildren(creer('h2',{textContent:tr[0]}),creer('div',{className:'grid two'},...champs));
+  }
+  const trace=profil(e);
+  if(trace){
+    const [titre,param,axes]=trace,n=param.length;
+    box.replaceChildren(creer('h2',{textContent:titre}),creer('div',{className:'grid two'},...param.map(champ)));
+    if(!axes)return;
+    const points=creer('details',{},creer('summary',{textContent:'Points '+(Array.isArray(axes)?axes.join(' '):axes)+' (mm)'}));
+    if(e.v.length<=150)for(let i=n;i<e.v.length;i+=axes.length){
+      points.append(creer('div',{className:'grid'},...[...axes].map((k,j)=>champ(k+(1+(i-n)/axes.length),i+j))));
+    }else points.append(creer('p',{className:'hint',textContent:'Modifier les points dans la recette.'}));
+    return box.append(points);
+  }
+  const f=forme(e.kind),rot=creer('details',{},creer('summary',{textContent:'Rotation XYZ (°)'}));
+  if(f){
+    const debut=3+f[1].length;
+    rot.open=e.v[debut]==='rot';
+    rot.append(creer('div',{className:'grid'},...[...'XYZ'].map((axe,j)=>creer('label',{},axe,
+      creer('input',{type:'number',step:'any',value:e.v[debut+1+j]??0,oninput(){
+        if(!Number.isFinite(this.valueAsNumber))return;
+        if(e.v.length===debut)e.v.push('rot',0,0,0);
+        e.v[debut+1+j]=this.value;ecrire('rot'+e.i+':'+j,'props');
+      }})))));
+  }
+  box.replaceChildren(creer('h2',{textContent:'Solide '+(sel+1)+' / '+E.length}),ops,creer('label',{},'Forme',select),
+    creer('h2',{textContent:'Position (mm)'}),creer('div',{className:'grid'},...[...'XYZ'].map(champ)),
+    ...(f?[creer('h2',{textContent:'Dimensions (mm)'}),creer('div',{className:'grid two'},...f[1].map((nom,j)=>champ(nom,j+3))),rot]
+      :[creer('p',{className:'hint',textContent:'Forme inconnue : choisissez-en une ou corrigez la recette.'})]));
+}
+for(const k of ['box','sphere','cylz','torus']) $('add').append(creer('button',{textContent:'+ '+FORMES[k][0].split(' ')[0],onclick(){
+  const e=externe?null:E[sel], c=e?[0,1,2].map(j=>e.v[j]??0):[0,0,0];
+  if(e) sel++;
+  modifier(l=>l.splice(e?e.i+1:l.length,0,'+ '+k+' '+[...c,...FORMES[k][2]].join(' ')));
+  if(!e) {sel=E.length-1;maj();}
+}}));
+const echanger=n=>{const a=E[sel],b=E[sel+n];sel+=n;modifier(l=>[l[a.i],l[b.i]]=[l[b.i],l[a.i]]);};
+$('up').onclick=()=>echanger(-1); $('down').onclick=()=>echanger(1);
+$('dup').onclick=()=>{const e=E[sel];sel++;modifier(l=>l.splice(e.i+1,0,l[e.i]));};
+$('del').onclick=()=>modifier(l=>l.splice(E[sel].i,1));
+$('retour').onclick=retourRecette;
+$('undo').onclick=()=>aller(-1); $('redo').onclick=()=>aller(1);
+$('detail').oninput=()=>valider({t:etat().t,d:$('detail').valueAsNumber},'detail');
+$('recipe').oninput=()=>valider({t:$('recipe').value,d:etat().d},'texte','texte');
+$('name').oninput=sauver;
+addEventListener('change',()=>cle=null);
+function charger(nom,texte){
+  if(!remplacerProjet()) return;
+  $('name').value=nom.slice(0,60); sel=0; recadrer=true; az=.68; el=.53;
+  mouvement(false); reglerEchelle([1,1,1]);
+  valider({t:texte.trim(),d:etat().d});
+}
+$('new').onclick=()=>charger('Sans titre','+ box 0 0 0 40 40 40 2');
+for(const [i,m] of models.entries()) $('examples').append(creer('option',{value:i,textContent:m.name}));
+$('examples').append(creer('option',{value:'corolle',textContent:'Corolle · animée'}));
+$('examples').append(creer('option',{value:'main',textContent:'Main · sculpture'}));
+function chargerMaillage(nom,m){
+  if(!remplacerProjet())return;
+  if(!externe)echelleRecette=facteurs.slice();
+  externe=nom;recadrer=true;reglerEchelle([1,1,1]);maj();montrer(m);return true;
+}
+$('examples').onchange=()=>{
+  const id=$('examples').value; $('examples').value='';
+  if(id==='corolle') {
+    try{ouvrirProjet(lireProjet($('corolle').textContent));}catch(err){avertir(err);}
+  }else if(id==='main'){
+    try{
+      const main=mainHumaine(.35);
+      chargerMaillage('Main.obj',preparer(main.pos,main.faces));
+    }catch(err){avertir(err)}
+  }else if(models[id])charger(models[id].name,models[id].recipe);
+};
+
+function draw(){
+  frame=0; clearTimeout(fallback);
+  const w=view.clientWidth, h=view.clientHeight;
+  if(!mesh||!w||!h) return;
+  const rapide=!!drag||lecture||mode==='render';
+  const dpi=Math.min(rapide?.9:1.65,(rapide?650:1536)/Math.max(w,h));
+  const W=view.width=Math.max(1,Math.round(w*dpi)), H=view.height=Math.max(1,Math.round(h*dpi));
+  const pose=poseVue(), scene=transformer(mesh,pose,facteurs);
+  const proj=cameraPour(W,H,pose,scene);
+  ctx.putImageData(new ImageData(rendre(scene,proj,color,wire,rapide),W,H),0,0);
+  const {unit,droite,haut}=proj, s=W/w;
+  const P=p=>proj.projeter(p.map((v,k)=>mesh.mid[k]+(v-mesh.mid[k])*facteurs[k]));
+  const b=move&&!externe&&E[sel]&&boite(E[sel]);
+  if(b){ // Gabarit du solide sélectionné, visible même quand il est retiré de la pièce.
+    ctx.beginPath(); ctx.setLineDash([5*s,4*s]); ctx.strokeStyle='#ffffffb0'; ctx.lineWidth=s;
+    const coin=a=>{
+      const d=b[1].map((x,k)=>a>>k&1?x:-x);
+      b[2].forEach((r,k)=>{
+        const i=(k+1)%3,j=(k+2)%3,c=Math.cos(r),s=Math.sin(r);
+        [d[i],d[j]]=[d[i]*c-d[j]*s,d[i]*s+d[j]*c];
+      });
+      return P(b[0].map((c,k)=>c+d[k]));
+    };
+    for(let a=0;a<8;a++) for(const bit of [1,2,4]) if(!(a&bit)){ctx.moveTo(...coin(a));ctx.lineTo(...coin(a|bit));}
+    ctx.stroke(); ctx.setLineDash([]);
+  }
+  const O=[36*s,H-36*s]; ctx.font='600 '+11*s+'px system-ui,sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.lineWidth=2*s;
+  for(const [i,paint] of ['#ff6b6b','#7ddc7d','#6ea8ff'].entries()){
+    const dx=droite[i],dy=-haut[i],nom='XYZ'[i];
+    ctx.beginPath(); ctx.strokeStyle=ctx.fillStyle=paint; ctx.moveTo(...O); ctx.lineTo(O[0]+22*s*dx,O[1]+22*s*dy); ctx.stroke();
+    ctx.fillText(nom,O[0]+30*s*dx,O[1]+30*s*dy);
+  }
+  const px=unit/s, mm=90/px, p=10**Math.floor(Math.log10(mm)), n=[5,2,1].find(k=>k*p<=mm)*p;
+  $('bar').style.width=n*px+'px'; $('scale').textContent=fr(n)+' mm';
+}
+function boite(e){
+  const v=e.v.map(Number), k=e.kind, f=forme(k);
+  if(!f)return null;
+  const n=3+f[1].length,rotation=e.v[n]==='rot';
+  if(rotation)v[n]=0;
+  if(v.length!==n+(rotation?4:0)||!v.every(Number.isFinite)) return null;
+  const ext=k==='box'?[v[3]/2,v[4]/2,v[5]/2]:k==='torus'?[v[3]+v[4],v[3]+v[4],v[4]]:[v[3],v[3],v[3]];
+  if(k.startsWith('cyl')) ext['xyz'.indexOf(k[3])]=v[4]/2;
+  if(k==='cone'){ext[0]=ext[1]=Math.max(v[3],v[4]);ext[2]=v[5]/2}
+  if(k==='capsule')ext[2]+=v[4]/2;
+  if(k==='ellipsoid'){ext[1]=v[4];ext[2]=v[5]}
+  return [v.slice(0,3),ext,v.slice(n+1).map(a=>a*Math.PI/180)];
+}
+function redraw(){
+  if(mode==='render') programmerApercu();
+  if(frame) return;
+  frame=requestAnimationFrame(draw);
+  // WebKit peut différer la première animation jusqu'au premier geste.
+  fallback=setTimeout(()=>{cancelAnimationFrame(frame);draw();},100);
+}
+function zoomer(factor){ zoom=Math.min(20,Math.max(.05,zoom*factor)); redraw(); }
+function orbit(x,y){ az+=x; el=Math.min(Math.PI/2,Math.max(-Math.PI/2,el+y)); redraw(); }
+function glisser(dx,dy){
+  if(!cam) return;
+  const unit=Math.min(view.clientWidth,view.clientHeight)*zoom/cam.size[0];
+  pan[0]+=dx/unit; pan[1]+=dy/unit; redraw();
+}
+function vue(a,e){ az=a; el=e; redraw(); }
+function mouvement(on){
+  move=on; presser($('move'),on); view.style.cursor=on?'move':'';
+  $('aide').textContent=on?'Glisser le solide dans le plan de la vue · G pour quitter':'Glisser pour tourner · Maj pour décaler la vue · G pour déplacer le solide';
+  redraw();
+}
+$('move').onclick=()=>mouvement(!move);
+const doigts=new Map();
+view.onpointerdown=e=>{
+  if(job?.movie) return;
+  if(lecture) arreter();
+  view.setPointerCapture(e.pointerId);
+  doigts.set(e.pointerId,[e.clientX,e.clientY]);
+  drag=e.button||e.shiftKey?'pan':'orbite';
+  if(mode==='sculpt'){
+    if(doigts.size>1){finTrait();drag='pan';return;}
+    if(e.shiftKey) return;
+    if(e.altKey||e.button||tourner){drag='orbite';return;}
+    drag='brosse';debutTrait(e);return;
+  }
+  const piece=E[sel];
+  if(move&&drag==='orbite'&&cam&&piece&&boite(piece)){
+    drag='solide'; cle=null;
+    origine={x:e.clientX,y:e.clientY,c:piece.v.slice(0,3).map(Number)};
+  }
+};
+view.onpointermove=e=>{
+  if(mode==='sculpt') curseur(e);
+  const p=doigts.get(e.pointerId); if(!p) return;
+  const dx=e.clientX-p[0], dy=e.clientY-p[1];
+  if(doigts.size>1){ // Deux doigts : pincer pour zoomer, glisser pour déplacer.
+    const o=[...doigts].find(([id])=>id!==e.pointerId)[1];
+    const avant=Math.hypot(p[0]-o[0],p[1]-o[1]), apres=Math.hypot(e.clientX-o[0],e.clientY-o[1]);
+    if(avant>0) zoomer(apres/avant);
+    glisser(dx/2,dy/2);
+  } else if(drag==='brosse') peindre(e);
+  else if(drag==='solide'&&E[sel]){
+    const unit=Math.min(view.clientWidth,view.clientHeight)*zoom/cam.size[0];
+    const u=(e.clientX-origine.x)/unit, v=(e.clientY-origine.y)/unit;
+    const delta=[Math.cos(az)*u+Math.sin(el)*Math.sin(az)*v,Math.sin(az)*u-Math.sin(el)*Math.cos(az)*v,-Math.cos(el)*v];
+    const piece=E[sel], c=origine.c.map((n,k)=>Math.round((n+delta[k]/facteurs[k])*100)/100);
+    modifier(l=>l[piece.i]=[piece.op,piece.kind,...c,...piece.v.slice(3)].join(' ')+piece.com,'glisser');
+  } else if(drag==='pan') glisser(dx,dy); else orbit(-dx*.009,dy*.009);
+  p[0]=e.clientX; p[1]=e.clientY;
+};
+view.onpointerup=view.onpointercancel=view.onlostpointercapture=e=>{
+  if(drag==='brosse') finTrait();
+  if(e.pointerType==='touch')$('brushCursor').hidden=true;
+  doigts.delete(e.pointerId);
+  if(!doigts.size){drag=null;cle=null;redraw();}else drag='pan';
+};
+view.oncontextmenu=e=>e.preventDefault();
+view.onmousedown=e=>{ if(e.button===1) e.preventDefault(); };
+view.onwheel=e=>{e.preventDefault();if(!job?.movie)zoomer(Math.exp(-e.deltaY*.001));};
+new ResizeObserver(redraw).observe(view);
+const VUES=[['Face','1',0,0],['Droite','3',Math.PI/2,0],['Dessus','7',0,Math.PI/2],['Iso','0',.68,.53]];
+for(const [nom,touche,a,e] of VUES) $('views').append(creer('button',{textContent:nom,title:'Vue '+nom.toLowerCase()+' ('+touche+')',onclick:()=>vue(a,e)}));
+$('in').onclick=()=>zoomer(1.15); $('out').onclick=()=>zoomer(1/1.15); $('fit').onclick=cadrer;
+$('wire').onclick=()=>{wire=!wire;presser($('wire'),wire);redraw();};
+addEventListener('keydown',e=>{
+  const mod=e.ctrlKey||e.metaKey, k=e.key.toLowerCase();
+  if(k==='escape'&&job){annulerCalcul();return;}
+  if(job?.movie) return;
+  if(mod&&k==='s'){e.preventDefault();$('project').click();return;}
+  if(mod&&(k==='z'||k==='y')&&!e.target.matches?.('textarea,#name')){e.preventDefault();aller(k==='y'||e.shiftKey?1:-1);return;}
+  if(mod||e.altKey||e.target.matches?.('input,textarea,select')) return;
+  if(mode==='anim'&&k===' '&&!e.target.matches?.('button')){e.preventDefault();$('play').click();return;}
+  if((mode!=='model'||sculpte())&&['g','delete','escape'].includes(k)) return;
+  if(mode==='render'&&k==='z')return;
+  const cmd={arrowleft:()=>orbit(-.12,0),arrowright:()=>orbit(.12,0),arrowup:()=>orbit(0,.12),arrowdown:()=>orbit(0,-.12),
+    '+':()=>zoomer(1.15),'-':()=>zoomer(1/1.15),home:cadrer,z:()=>$('wire').click(),g:()=>$('move').click(),escape:()=>mouvement(false),delete:()=>$('del').click()};
+  for(const [,touche,a,b] of VUES) cmd[touche]=()=>vue(a,b);
+  if(Object.hasOwn(cmd,k)){e.preventDefault();cmd[k]();}
+});
+const paint=[['Mandarine',color],['Porcelaine',[233,232,218]],['Céladon',[102,205,182]],['Indigo',[125,146,238]]];
+for(const [name,rgb] of paint){
+  const b=creer('button',{title:name,'aria-label':name,onclick(){teinter(rgb);redraw();}});
+  b.style.setProperty('--paint','rgb('+rgb.join(',')+')'); presser(b,rgb===color);
+  $('swatches').append(b);
+}
+
+$('open').onclick=()=>$('file').click();
+$('file').onchange=async e=>{
+  const file=e.target.files[0]; if(!file) return;
+  e.target.value='';
+  try{
+    if(/\.galbe3d$/i.test(file.name)){
+      if(file.size>48*1024*1024) throw Error('Projet limité à 48 Mio.');
+      return ouvrirProjet(lireProjet(await file.text()));
+    }
+    if(/\.galbe$/i.test(file.name)){
+      if(file.size>16384) throw Error('Recette limitée à 16 Kio.');
+      const source=await file.text();
+      fabriquer(source,etat().d);
+      return charger(file.name.slice(0,-6),source);
+    }
+    if(file.size>32*1024*1024) throw Error('Limite de lecture : 32 Mio.');
+    chargerMaillage(file.name,/\.stl$/i.test(file.name)?lireSTL(new Uint8Array(await file.arrayBuffer())):lireOBJ(await file.text()));
+  }catch(e){ $('error').textContent=e.message; }
+};
+function download(text,ext){
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(text instanceof Blob?text:new Blob([text],{type:'application/octet-stream'}));
+  const nom=externe?externe.replace(/\.(obj|stl)$/i,''):$('name').value.trim();
+  link.download=(nom||'galbe').replace(/[^\p{L}\p{N}_-]+/gu,'-')+'.'+ext;
+  link.click(); setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+}
+$('save').onclick=()=>{
+  const ext=$('format').value;
+  if(ext==='galbe') return download(etat().t.trim()+'\n',ext);
+  if(!mesh||!valide) return;
+  const {pos:xyz,faces}=transformer(mesh,poseVue(),facteurs), stl=ext==='stl', lines=[stl?'solid galbe':'# Galbe | mm'];
+  const point=i=>xyz[3*i]+' '+xyz[3*i+1]+' '+xyz[3*i+2];
+  if(!stl) for(let i=0;i<xyz.length/3;i++) lines.push('v '+point(i));
+  for(let i=0;i<faces.length;i+=3){
+    const a=faces[i], b=faces[i+1], c=faces[i+2];
+    if(!stl){lines.push('f '+(a+1)+' '+(b+1)+' '+(c+1));continue;}
+    const u=xyz[3*b]-xyz[3*a],v=xyz[3*b+1]-xyz[3*a+1],w=xyz[3*b+2]-xyz[3*a+2];
+    const p=xyz[3*c]-xyz[3*a],q=xyz[3*c+1]-xyz[3*a+1],r=xyz[3*c+2]-xyz[3*a+2];
+    const x=v*r-w*q,y=w*p-u*r,z=u*q-v*p,len=Math.hypot(x,y,z)||1;
+    lines.push('facet normal '+x/len+' '+y/len+' '+z/len,' outer loop',
+      '  vertex '+point(a),'  vertex '+point(b),'  vertex '+point(c),' endloop','endfacet');
+  }
+  if(stl) lines.push('endsolid galbe');
+  download(lines.join('\n')+'\n',ext);
+};
+/*CREATION*/
+/*UI_SCENE*/
+window.pieceCinema=()=>{
+  if(!mesh||!valide)throw Error('Corrige la pièce dans l’atelier avant de la filmer.');
+  return transformer(mesh,poseVue(),facteurs);
+};
+$('cinema').onclick=()=>{
+  arreter();
+  const cadre=$('plateauFilm');
+  if(!cadre.srcdoc)cadre.srcdoc=/*CINEMA*/;
+  $('projectionFilm').showModal();
+};
+$('projectionFilm').onclose=()=>$('plateauFilm').contentWindow.quitterCinema?.();
+maj();
+}
+</script>
+<script type="application/json" id="corolle">/*COROLLE*/</script>
+</html>

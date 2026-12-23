@@ -1,0 +1,26 @@
+{
+  "action":"construire",
+  "etapes":[
+    {"action":"fabriquer","nom":"Lame flexible","recette":"@ grille 9 5 64 28"},
+    {"action":"projeterUV","mode":"xy","objet":1},
+    {"action":"deplacer","objet":1,"mode":"sommets","indices":[9,10,11,12,13,14,15,16,17,27,28,29,30,31,32,33,34,35],"delta":[0,0,3]},
+    {"action":"deplacer","objet":1,"mode":"sommets","indices":[18,19,20,21,22,23,24,25,26],"delta":[0,0,4]},
+    {"action":"regler","objet":1,"rgb":[23,130,148],"metal":0.55,"rough":0.31,"p":[0,0,9],"pile":[
+      {"type":"catmullClark","axe":"z","actif":true,"valeur":2,"plis":[3,8,12,16,20,24,28,32],"attendu":32},
+      {"type":"solidifier","axe":"z","actif":true,"valeur":1.5,"decalage":0,"cles":[{"t":0.75,"valeur":3},{"t":1.75,"valeur":0.75}]}
+    ]},
+    {"action":"matiere","objet":1,"faces":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31],"matiere":{"nom":"Laque","rgb":[208,64,28],"metal":0.2,"rough":0.4}},
+    {"action":"attribuer","objet":1,"mode":"sommets","nom":"Appui","type":"selection","indices":[0,9,18,27,36],"valeur":true},
+    {"action":"lier","objet":1,"os":[
+      {"nom":"Embase","parent":-1,"tete":[-32,0,2],"queue":[0,0,2],"rayon":9},
+      {"nom":"Flexion","parent":0,"tete":[0,0,2],"queue":[32,0,2],"rayon":9,"cles":[{"t":0,"r":[0,0,0]},{"t":1,"r":[0,-44,0]},{"t":2,"r":[0,0,0]}]}
+    ]},
+    {"action":"fabriquer","nom":"Pied","recette":"@ extrude 10.75 -37 -16 -35 -18 -25 -18 -23 -16 -23 16 -25 18 -35 18 -37 16"},
+    {"action":"regler","objet":2,"rgb":[42,53,64],"rough":0.4,"metal":0.56},
+    {"action":"fabriquer","nom":"Bride","recette":"@ extrude 4.5 -36 -16 -35 -17 -25 -17 -24 -16 -24 16 -25 17 -35 17 -36 16"},
+    {"action":"regler","objet":3,"p":[0,0,10.75],"rgb":[230,142,60],"rough":0.27,"metal":0.72},
+    {"action":"fabriquer","nom":"Fixations","recette":"@ tour 16 0 0 1.65 0 1.65 .55 1.35 .85 0 .85\n! deplacer -30 -13 15.25\n! ligne 2 0 26 0"},
+    {"action":"regler","objet":4,"rgb":[150,177,200],"rough":0.23,"metal":0.85},
+    {"action":"plateau","plateau":{"camera":{"nom":"Profil","position":[58,-137,83],"cible":[-5,0,15],"focale":62,"capteur":36,"roulis":0}}}
+  ]
+}

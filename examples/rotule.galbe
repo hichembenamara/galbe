@@ -1,0 +1,5 @@
+# Carter incliné et perçage d’axe
++ capsule 0 0 0 11 33 rot 0 60 0
++ cone 14 0 8 13 10 28 rot 90 0 0
+- cyly 14 0 8 5 40
+- ellipsoid -14 -11 -8 12 6 7 rot 0 -30 0

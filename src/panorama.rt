@@ -1,0 +1,104 @@
+#![dialect(Rust)]
+
+fn ligne_entete<'a>(reste: &mut &'a [u8]) -> Result<&'a str, String> {
+    let fin = reste.iter().position(|&b| b == b'\n').ok_or("en-tête HDR tronqué ou trop long")?;
+    let ligne = &reste[..fin];
+    *reste = &reste[fin+1..];
+    std::str::from_utf8(ligne.strip_suffix(b"\r").unwrap_or(ligne))
+        .map_err(|_| "texte invalide dans l’en-tête HDR".into())
+}
+
+fn prendre<'a>(reste: &mut &'a [u8], n: usize) -> Result<&'a [u8], String> {
+    let (octets, suite) = reste.split_at_checked(n).ok_or("pixels HDR tronqués")?;
+    *reste = suite;
+    Ok(octets)
+}
+
+fn lire_pixels(reste: &mut &[u8], pixels: &mut [[u8; 4]]) -> Result<(), String> {
+    let debut = reste.get(..4).ok_or("ligne HDR tronquée")?;
+    if debut[0] != 2 || debut[1] != 2 || debut[2] >= 128 {
+        let brut = prendre(reste, 4*pixels.len())?;
+        for (pixel, rgbe) in pixels.iter_mut().zip(brut.chunks_exact(4)) {
+            if rgbe.starts_with(&[1,1,1]) {
+                return Err("ancien RLE Radiance non pris en charge".into());
+            }
+            pixel.copy_from_slice(rgbe);
+        }
+        return Ok(());
+    }
+
+    if u16::from_be_bytes([debut[2], debut[3]]) as usize != pixels.len() {
+        return Err("largeur de ligne RLE incohérente".into());
+    }
+    prendre(reste, 4)?;
+    for canal in 0..4 {
+        let mut ligne = &mut pixels[..];
+        while !ligne.is_empty() {
+            let code = prendre(reste, 1)?[0] as usize;
+            let repetition = code > 128;
+            let n = if repetition { code-128 } else { code };
+            if n == 0 || n > ligne.len() {
+                return Err("longueur de paquet RLE invalide".into());
+            }
+            let (paquet, suite) = ligne.split_at_mut(n);
+            if repetition {
+                let valeur = prendre(reste, 1)?[0];
+                for pixel in paquet { pixel[canal] = valeur; }
+            } else {
+                for (pixel, &valeur) in paquet.iter_mut().zip(prendre(reste, n)?) {
+                    pixel[canal] = valeur;
+                }
+            }
+            ligne = suite;
+        }
+    }
+    Ok(())
+}
+
+pub fn decoder(donnees: &[u8]) -> Result<(usize, usize, Vec<f32>), String> {
+    if donnees.len() > 4*1024*1024 { return Err("le HDR dépasse 4 Mio".into()); }
+    let limite = donnees.len().min(8192);
+    let mut entete = &donnees[..limite];
+    if !matches!(ligne_entete(&mut entete)?, "#?RADIANCE" | "#?RGBE") {
+        return Err("signature HDR inconnue".into());
+    }
+    let mut format_lu = false;
+    loop {
+        let ligne = ligne_entete(&mut entete)?;
+        if ligne.is_empty() { break; }
+        if let Some(format) = ligne.strip_prefix("FORMAT=") {
+            if format_lu || format != "32-bit_rle_rgbe" {
+                return Err("format HDR inconnu ou répété".into());
+            }
+            format_lu = true;
+        }
+    }
+    if !format_lu { return Err("format HDR absent".into()); }
+    let mut champs = ligne_entete(&mut entete)?.split_ascii_whitespace();
+    let (Some("-Y"), Some(h), Some("+X"), Some(w), None) =
+        (champs.next(), champs.next(), champs.next(), champs.next(), champs.next()) else {
+        return Err("orientation HDR attendue -Y hauteur +X largeur".into());
+    };
+    let dimension = |s: &str| s.parse::<usize>().map_err(|_| "dimension HDR invalide");
+    let (largeur, hauteur) = (dimension(w)?, dimension(h)?);
+    if !(8..=1024).contains(&largeur) || largeur % 2 != 0 || hauteur != largeur/2 {
+        return Err("panorama HDR 2:1 de largeur paire entre 8 et 1024 attendu".into());
+    }
+    let mut reste = &donnees[limite-entete.len()..];
+    let mut pixels = vec![[0u8; 4]; largeur];
+    let mut rgb = Vec::with_capacity(3*largeur*hauteur);
+    for _ in 0..hauteur {
+        lire_pixels(&mut reste, &mut pixels)?;
+        for &[r, g, b, e] in &pixels {
+            // Le calcul en f64 conserve aussi les petits exposants RGBE.
+            let facteur = if e == 0 { 0.0 } else { 2.0_f64.powi(i32::from(e)-136) };
+            for canal in [r, g, b] {
+                let valeur = f64::from(canal)*facteur;
+                if valeur > 65536.0 { return Err("canal HDR supérieur à 65536".into()); }
+                rgb.push(valeur as f32);
+            }
+        }
+    }
+    if !reste.is_empty() { return Err("données supplémentaires après les pixels HDR".into()); }
+    Ok((largeur, hauteur, rgb))
+}

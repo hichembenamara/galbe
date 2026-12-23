@@ -1,0 +1,65 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+for(const nom of ['rendu','animation','modificateurs','operations','elements','uv','attributs','propagation','scene','cartes-uv'])
+  vm.runInThisContext(fs.readFileSync(__dirname+'/../studio/'+nom+'.js','utf8'),{filename:nom+'.js'});
+
+const plan=projeterUV(primitiveScene('plan'),'xy'),topo=topologieElements(plan);
+const couture=couturesAretesUV(plan,topo,[topo.coins[2]],true);
+const initial={...objetScene(1,'Patron',couture),prochainElement:101};
+const action=(o,action,nom,opt={})=>gererCarteUV(o,{action,objet:o.id,nom,...opt},n=>assert(n>=o.base.faces.length));
+const garder=(o,nom,opt)=>action(o,'memoriserUV',nom,opt);
+const activer=(o,nom)=>action(o,'activerUV',nom);
+const retirer=(o,nom)=>action(o,'retirerUV',nom);
+const serialiser=o=>ecrireScene({galbeScene:versionScene([o]),actif:o.id,objets:[o]});
+const avant=serialiser(initial),premiere=garder(initial,'patron');
+assert.equal(serialiser(initial),avant);
+assert.deepEqual(premiere.rapport,{nom:'patron',cartes:['patron'],coins:6,coutures:1,ilots:2});
+const a=premiere.objet;
+assert(!Object.hasOwn(a,'prochainElement'));
+assert.equal(a.base.attributs.coins[0],101);
+const translatee=transformerUV({...a.base,coutures:plan.coutures},[],1,2,0,1);
+const deux=garder({...a,base:translatee},'autre').objet;
+assert.deepEqual(cartesNommeesUV(deux.base),['autre','patron']);
+const json=serialiser(deux);
+const relue=lireScene(json).objets[0];
+assert.equal(serialiser(relue),json);
+const restauree=activer(relue,'patron').objet;
+assert.deepEqual(restauree.base.uv,initial.base.uv);
+assert.deepEqual(restauree.base.coutures,initial.base.coutures);
+assert.notEqual(restauree.base.uv,relue.base.uv);
+assert.notEqual(restauree.base.coutures,relue.base.coutures);
+assert.deepEqual(activer(restauree,'autre').objet.base.uv,translatee.uv);
+assert.equal(serialiser(relue),json);
+assert.throws(()=>garder(relue,'patron'),/déjà/);
+assert.throws(()=>garder(relue,'patron',{remplacer:false}),/déjà/);
+const remplacee=garder(relue,'patron',{remplacer:true}).objet;
+assert.deepEqual(activer(remplacee,'patron').objet.base.uv,translatee.uv);
+const effacee=retirer(remplacee,'patron');
+assert.deepEqual(effacee.rapport.cartes,['autre']);
+assert.deepEqual(effacee.objet.base.uv,translatee.uv);
+assert.deepEqual(retirer(effacee.objet,'autre').objet.base.attributs.coins,a.base.attributs.coins);
+assert.throws(()=>activer(effacee.objet,'patron'),/absente/);
+const epinglee={...relue,base:epinglerUV(relue.base,[0],true)};
+assert.throws(()=>activer(epinglee,'patron'),/épingle/);
+assert.deepEqual(activer(epinglee,'autre').objet.base.epingles,epinglee.base.epingles);
+const inverse=editerFaces(a.base,[0],'inverser');
+const modifie={...a,base:conserverEpinglesUV(a.base,baseScene(inverse),inverse.correspondance)};
+const restaure=activer(modifie,'patron').objet.base;
+assert.deepEqual(restaure.uv,modifie.base.uv);
+assert.deepEqual(restaure.coutures,modifie.base.coutures);
+for(const nom of ['',{},' A','A ','a\nb','x'.repeat(62)])assert.throws(()=>garder(relue,nom),/Nom/);
+assert.equal(garder(a,'x'.repeat(61)).rapport.cartes.length,2);
+for(const q of [{action:'autre'},{nom:undefined},{objet:2},{objet:'1'},{extra:1},{remplacer:null}])
+  assert.throws(()=>garder(a,'nouvelle',q));
+for(const f of [activer,retirer])assert.throws(()=>f(relue,'absente'),/absente/);
+assert.throws(()=>action(relue,'activerUV','patron',{remplacer:false}),/Champ/);
+assert.throws(()=>garder(objetScene(1,'Vide',primitiveScene('plan')),'patron'),/active/);
+const simple=modifierAttribut(a.base,{action:'attribuer',mode:'faces',nom:'UV:autre',type:'nombre',tous:true,valeur:1});
+assert.deepEqual(cartesNommeesUV(simple),['patron']);
+assert.throws(()=>garder({...a,base:simple},'autre',{remplacer:true}),/autre attribut/);
+for(const [i,x] of [[0,1025],[1,NaN],[2,.5]]){
+  const base=structuredClone(a.base);
+  base.attributs.champs[0].valeurs[i]=x;
+  assert.throws(()=>activer({...a,base},'patron'),/invalide/);
+}
+assert.throws(()=>gererCarteUV(a,{action:'activerUV',objet:1,nom:'patron'},()=>{throw Error('budget')}),/budget/);
+console.log('Cartes UV nommées OK, copies, coutures, épingles, identifiants, budget et aller-retour V7.');

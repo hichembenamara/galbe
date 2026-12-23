@@ -1,0 +1,266 @@
+#![dialect(Rust)]
+
+use crate::croisements::{self, Bounds, edge_hits, hauteur, inside2, orient2, orient3, projection};
+use crate::maillage::{self, Point, dot, normal, sub};
+use crate::mesh::Mesh;
+use crate::proximite::Surface;
+
+type Tri = [Point; 3];
+const MAX_WORK: usize = 8_000_000;
+
+fn vec_cross(a: Point, b: Point) -> Point { normal([0.;3],a,b) }
+fn length(v: Point) -> f64 { v[0].hypot(v[1]).hypot(v[2]) }
+
+fn bounds_distance(a: Bounds, b: Bounds) -> f64 {
+    length(std::array::from_fn(|i| (a.lo[i]-b.hi[i]).max(b.lo[i]-a.hi[i]).max(0.)))
+}
+
+// A plane cuts a triangle in a segment when both half-spaces have a vertex.
+// Count which of its two endpoints are in the other triangle's section.
+fn sections_overlap(t: Tri, signs: [i8;3], other: Tri) -> bool {
+    let mut ends_inside = 0;
+    for i in 0..3 {
+        let j = (i+1)%3;
+        let s: [i8;3] = if signs[i]==0 {
+            let axes = projection(other);
+            std::array::from_fn(|k| orient2(other[k],other[(k+1)%3],t[i],axes))
+        } else if signs[i]*signs[j]<0 {
+            std::array::from_fn(|k| orient3(t[i],t[j],other[k],other[(k+1)%3]))
+        } else { continue };
+        if s.iter().all(|&x| x>=0) || s.iter().all(|&x| x<=0) {
+            if !s.contains(&0) { return true; }
+            ends_inside += 1;
+        }
+    }
+    ends_inside==2
+}
+
+fn coplanar_penetration(a: Tri, b: Tri) -> bool {
+    let axes = projection(a);
+    let winding = orient2(a[0],a[1],a[2],axes);
+    if winding!=orient2(b[0],b[1],b[2],axes) { return false; }
+    // Same outward half-space and strictly overlapping projected interiors.
+    [(a,b),(b,a)].into_iter().all(|(p,q)| (0..3).all(|k|
+        q.iter().any(|&v| orient2(p[k],p[(k+1)%3],v,axes)==winding)))
+}
+
+// Opposite vertex of the neighbouring face across each directed edge.
+fn neighbors(mesh: &Mesh) -> Vec<[usize;3]> {
+    let mut edges = Vec::with_capacity(3*mesh.faces.len());
+    let mut result = vec![[usize::MAX;3];mesh.faces.len()];
+    for (i,f) in mesh.faces.iter().enumerate() {
+        for k in 0..3 {
+            let (x,y) = (f[k],f[(k+1)%3]);
+            edges.push((x.min(y),x.max(y),i,k));
+        }
+    }
+    edges.sort_unstable();
+    for pair in edges.windows(2) {
+        let [(u,v,i,k),(x,y,j,l)] = [pair[0],pair[1]];
+        if (u,v)==(x,y) {
+            result[i][k] = mesh.faces[j][(l+2)%3];
+            result[j][l] = mesh.faces[i][(k+2)%3];
+        }
+    }
+    result
+}
+
+fn seam_crossing(a: Tri, sa: [i8;3], neighbor: [Option<Point>;3], b: Tri, sb: [i8;3],
+                 other: [Option<Point>;3]) -> bool {
+    let in_plane = |s:[i8;3]| (0..3).find(|&k| s[k]==0 && s[(k+1)%3]==0 && s[(k+2)%3]!=0);
+    let Some(k) = in_plane(sa) else { return false };
+    let Some(adjacent) = neighbor[k] else { return false };
+    let (x,y,tip) = (a[k],a[(k+1)%3],a[(k+2)%3]);
+    if sb.contains(&1) && sb.contains(&-1) {
+        if orient3(b[0],b[1],b[2],adjacent)*sa[(k+2)%3]>=0 { return false; }
+        let axes = projection(b);
+        let mut in_face = 0;
+        for v in [x,y] {
+            let sides = [0,1,2].map(|i| orient2(b[i],b[(i+1)%3],v,axes));
+            if sides.iter().all(|&s| s>=0) || sides.iter().all(|&s| s<=0) {
+                if !sides.contains(&0) { return true; }
+                in_face += 1;
+            }
+        }
+        return in_face==2 || sections_overlap(b,sb,a);
+    }
+    let Some(l) = in_plane(sb) else { return false };
+    let Some(opp) = other[l] else { return false };
+    let (u,v,t) = (b[l],b[(l+1)%3],b[(l+2)%3]);
+    let axis = (0..3).max_by(|&i,&j| (y[i]-x[i]).abs().total_cmp(&(y[j]-x[j]).abs())).unwrap();
+    if x[axis].min(y[axis]).max(u[axis].min(v[axis])) >= x[axis].max(y[axis]).min(u[axis].max(v[axis])) {
+        return false;
+    }
+    // A cross-section perpendicular to the shared line has four rays. The
+    // sheets pass through one another exactly when their rays alternate.
+    let turn = |p,q| orient3(x,y,p,q);
+    for p in [tip,adjacent] {
+        let axes = projection([x,y,p]);
+        for q in [t,opp] {
+            if turn(p,q)==0 && orient2(x,y,p,axes)==orient2(x,y,q,axes) { return false; }
+        }
+    }
+    let angle = turn(tip,adjacent);
+    let sector = |q| match angle {
+        1 => turn(tip,q)>0 && turn(q,adjacent)>0,
+        -1 => turn(tip,q)>0 || turn(q,adjacent)>0,
+        _ => turn(tip,q)>0,
+    };
+    sector(t)!=sector(opp)
+}
+
+fn relation(a: Tri, b: Tri, closed: bool, na: [Option<Point>;3], nb: [Option<Point>;3]) -> u8 {
+    let plane = |p:Tri, q:Tri| q.map(|v| orient3(p[0],p[1],p[2],v));
+    let uniform = |s:[i8;3]| s[0]!=0 && s[0]==s[1] && s[1]==s[2];
+    let sb = plane(a,b);
+    if uniform(sb) { return 0; }
+    let sa = plane(b,a);
+    if uniform(sa) { return 0; }
+    if closed && sb==[0;3] && coplanar_penetration(a,b) { return 2; }
+    let cuts = |s:[i8;3]| s.contains(&1) && s.contains(&-1);
+    if cuts(sa) && cuts(sb) && (sections_overlap(a,sa,b) || sections_overlap(b,sb,a)) { return 2; }
+    if seam_crossing(a,sa,na,b,sb,nb) || seam_crossing(b,sb,nb,a,sa,na) { return 2; }
+    for (p,s,q) in [(a,sa,b),(b,sb,a)] {
+        for i in 0..3 {
+            let j = (i+1)%3;
+            if edge_hits(p[i],p[j],s[i],s[j],q) { return 1; }
+        }
+    }
+    0
+}
+
+fn point_face(p: Point, t: Tri, best: &mut f64) {
+    let n = normal(t[0],t[1],t[2]);
+    let area = length(n);
+    let unit = n.map(|v| v/area);
+    let mut inside = true;
+    for i in 0..3 {
+        let q = t[(i+1)%3];
+        let u = sub(q,t[i]);
+        let w = sub(p,t[i]);
+        let perp = vec_cross(u,w);
+        if dot(unit,perp)<0.0 { inside = false; }
+        // Endpoints and the interior projection onto this edge.
+        *best = best.min(length(w));
+        if dot(w,u)>0.0 && dot(sub(p,q),u)<0.0 {
+            *best = best.min(length(perp)/length(u));
+        }
+    }
+    if inside { *best = best.min(hauteur(t[0],t[1],t[2],p,area)); }
+}
+
+fn distance(a: Tri, b: Tri) -> Result<f64,String> {
+    let mut best = f64::INFINITY;
+    for (t,o) in [(a,b),(b,a)] {
+        for p in t { point_face(p,o,&mut best); }
+    }
+    // The remaining closest features are the interiors of two skew segments.
+    for i in 0..3 {
+        let u = sub(a[(i+1)%3],a[i]);
+        for j in 0..3 {
+            let v = sub(b[(j+1)%3],b[j]);
+            let n = vec_cross(u,v);
+            let area = length(n);
+            if area==0.0 { continue; }
+            let axis = n.map(|x| x/area);
+            let w = sub(b[j],a[i]);
+            let s = dot(vec_cross(w,v),axis);
+            let t = dot(vec_cross(w,u),axis);
+            if s>0. && s<area && t>0. && t<area {
+                best = best.min(hauteur(a[i],a[(i+1)%3],b[j],b[(j+1)%3],area));
+            }
+        }
+    }
+    if best.is_finite() && best>0. { Ok(best) }
+    else { Err("distance non résolue en double précision".into()) }
+}
+
+fn on_face(p: Point, t: Tri) -> bool {
+    orient3(t[0],t[1],t[2],p)==0 && inside2(p,t,projection(t))
+}
+
+fn mark_boundary(boundary: &mut [bool], mesh: &Mesh, face: usize, other: Tri) {
+    for v in mesh.faces[face] {
+        boundary[v] |= on_face(mesh.vertices[v],other);
+    }
+}
+
+fn interior(boundary: &[bool], mesh: &Mesh, other: &Mesh) -> Result<usize,String> {
+    let [lo,hi] = maillage::bornes(other);
+    let surface = Surface::new(other);
+    let mut count = 0;
+    for (i,&p) in mesh.vertices.iter().enumerate() {
+        if boundary[i] || (0..3).any(|k| p[k]<=lo[k] || p[k]>=hi[k]) { continue; }
+        if surface.entoure(p) { count += 1; }
+        if surface.sature() { return Err("budget de recherche intérieure dépassé".into()); }
+    }
+    Ok(count)
+}
+
+pub fn mesurer(a: &Mesh, b: &Mesh, marge: f64, inclusion: bool) -> Result<[f64;8],String> {
+    if !(0.0..=1000.0).contains(&marge) { return Err("marge hors de [0, 1000] mm".into()); }
+    if a.vertices.len().saturating_add(b.vertices.len())>300_000
+        || a.faces.len().saturating_add(b.faces.len())>200_000 {
+        return Err("budget cumulé de 300 000 sommets ou 200 000 triangles dépassé".into());
+    }
+    for m in [a,b] {
+        maillage::verifier(m,inclusion)?;
+        croisements::verifier(m)?;
+    }
+    let (na,nb) = (neighbors(a),neighbors(b));
+    let (fa,_) = croisements::arbre(a);
+    let (fb,nodes) = croisements::arbre(b);
+    let mut marks = inclusion.then(|| (vec![false;a.vertices.len()],vec![false;b.vertices.len()]));
+    let mut best = f64::INFINITY;
+    let mut nearest = [usize::MAX;2];
+    let mut crossing = [usize::MAX;2];
+    let (mut contacts,mut crossings) = (0usize,0usize);
+    let mut stack = Vec::new();
+    let mut work = 0;
+    let budget = MAX_WORK.min(8192 + 256*(fa.len()+fb.len()));
+    for f in &fa {
+        let p = a.faces[f.id].map(|i| a.vertices[i]);
+        stack.push(0);
+        while let Some(i) = stack.pop() {
+            work += 1;
+            if work>budget { return Err("budget de recherche de contacts dépassé".into()); }
+            let node = &nodes[i];
+            if bounds_distance(f.bounds,node.bounds)>best*(1.+8.*f64::EPSILON) { continue; }
+            if let Some([l,r]) = node.children {
+                if bounds_distance(f.bounds,nodes[l].bounds)<bounds_distance(f.bounds,nodes[r].bounds) {
+                    stack.extend([r,l]);
+                } else { stack.extend([l,r]); }
+                continue;
+            }
+            for g in &fb[node.begin..node.end] {
+                work += 1;
+                let bound = bounds_distance(f.bounds,g.bounds);
+                if bound>best*(1.+8.*f64::EPSILON) { continue; }
+                let q = b.faces[g.id].map(|i| b.vertices[i]);
+                let kind = if bound==0. {
+                    let adjacent = |m:&Mesh, ids:[usize;3]| ids.map(|i| m.vertices.get(i).copied());
+                    relation(p,q,inclusion,adjacent(a,na[f.id]),adjacent(b,nb[g.id]))
+                } else { 0 };
+                let pair = [f.id,g.id];
+                let d = if kind==0 {
+                    distance(p,q)?
+                } else {
+                    if let Some((ma,mb)) = marks.as_mut() {
+                        mark_boundary(ma,a,f.id,q);
+                        mark_boundary(mb,b,g.id,p);
+                    }
+                    if kind==2 { crossings+=1; crossing=crossing.min(pair); } else { contacts+=1; }
+                    0.
+                };
+                if d<best || d==best && pair<nearest { best=d; nearest=pair; }
+            }
+        }
+    }
+    let (ia,ib) = match marks {
+        Some((ma,mb)) => (interior(&ma,a,b)?,interior(&mb,b,a)?),
+        None => (0,0),
+    };
+    let status = if crossings>0 { 2 } else if ia>0 || ib>0 { 3 } else if best<=marge { 1 } else { 0 };
+    let [i,j] = if status==2 { crossing } else { nearest };
+    Ok([best,status as f64,i as f64,j as f64,contacts as f64,crossings as f64,ia as f64,ib as f64])
+}

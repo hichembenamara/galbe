@@ -1,0 +1,22 @@
+{
+  "action":"construire",
+  "etapes":[
+    {"action":"regler","objet":1,"nom":"Chromie · étude du geste","rgb":[255,255,255],"metal":0.23,"rough":0.34},
+    {"action":"colorer","objet":1,"mode":"sommets","nom":"Contacts","rgb":[26,28,83],"touches":[
+      {"centre":[5,-45,0],"rayon":47,"rgb":[66,61,195]},
+      {"centre":[0,105,6],"rayon":106,"durete":0.34,"rgb":[25,131,208]},
+      {"centre":[-38,64,15],"rayon":59,"durete":0.33,"rgb":[19,174,205]},
+      {"centre":[-5,46,18],"rayon":40,"durete":0.18,"rgb":[46,221,192]},
+      {"centre":[3,92,0],"rayon":64,"durete":0.33,"rgb":[15,188,171]},
+      {"centre":[-13,149,2],"rayon":24,"durete":0.45,"rgb":[104,221,147]},
+      {"centre":[17,144,2],"rayon":22,"durete":0.44,"rgb":[114,227,140]},
+      {"centre":[-47,162,4],"rayon":47,"durete":0.43,"rgb":[255,57,38]},
+      {"centre":[-47,162,4],"rayon":22,"durete":0.32,"rgb":[255,182,45]},
+      {"centre":[-15,173,1],"rayon":23,"durete":0.36,"rgb":[255,126,37]},
+      {"centre":[19,167,1],"rayon":22,"durete":0.34,"rgb":[255,190,43]},
+      {"centre":[51,157,3],"rayon":28,"durete":0.32,"rgb":[74,227,205]},
+      {"centre":[-77,96,29],"rayon":42,"durete":0.58,"rgb":[249,49,61]},
+      {"centre":[-77,96,29],"rayon":24,"durete":0.37,"rgb":[255,184,39]}
+    ]}
+  ]
+}

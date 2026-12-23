@@ -1,0 +1,117 @@
+#![dialect(Rust)]
+
+use crate::maillage::{self, dot, normal, sub};
+use crate::mesh::Mesh;
+use crate::profil::{contour, trianguler};
+
+fn axe(r: &[f64;12], i: usize) -> [f64;3] {
+    [r[i], r[i+1], r[i+2]]
+}
+
+pub fn balayer(reperes: &[[f64;12]], profil: &[[f64;2]], echelles: [f64;2])
+    -> Result<(Mesh,Vec<f32>,Vec<u8>),String>
+{
+    let (anneaux,n) = (reperes.len(),profil.len());
+    if !(2..=4097).contains(&anneaux) || !(3..=256).contains(&n) {
+        return Err("balayage limité à 2–4 097 repères et 3–256 points de profil".into());
+    }
+    let sommets = anneaux*n;
+    let triangles = 2*sommets-4;
+    if triangles>200_000 { return Err("balayage limité à 200 000 triangles".into()); }
+    if echelles.iter().any(|e| !(0.001..=1000.0).contains(e)) {
+        return Err("échelles de balayage hors de [0,001 ; 1 000]".into());
+    }
+    if profil.iter().flatten().any(|v| !(v.abs()<=1e6)) {
+        return Err("profil non fini ou hors de ±1 000 000 mm".into());
+    }
+    for r in reperes {
+        let [x,y,z] = [3,6,9].map(|i| axe(r,i));
+        if r.iter().any(|v| !(v.abs()<=1e6))
+            || [x,y,z].iter().any(|&v| (dot(v,v)-1.0).abs()>1e-8)
+            || [dot(x,y),dot(x,z),dot(y,z)].iter().any(|d| d.abs()>1e-8)
+            || dot(normal([0.;3],x,y),z)<=0.0 {
+            return Err("repère non fini, hors limites ou base non orthonormée directe".into());
+        }
+    }
+
+    let mut section = profil.to_vec();
+    contour(&mut section)?;
+    let horaire = section[0]!=profil[0];
+    if horaire { section.rotate_right(1); }
+    // Les indices de sommets conservent l’ordre fourni, y compris pour un profil horaire.
+    let indice = |i: usize| if horaire { (n-i)%n } else { i };
+    let bouchon = trianguler(&section)?;
+    let mut perimetre = vec![0.0;n+1];
+    let (mut min,mut max) = (section[0],section[0]);
+    for (i,&p) in section.iter().enumerate() {
+        let q = section[(i+1)%n];
+        perimetre[i+1] = perimetre[i]+(q[0]-p[0]).hypot(q[1]-p[1]);
+        for k in 0..2 {
+            min[k] = min[k].min(p[k]);
+            max[k] = max[k].max(p[k]);
+        }
+    }
+    let u: Vec<f32> = perimetre.iter().map(|s| (s/perimetre[n]) as f32).collect();
+    let mut mesh = Mesh { vertices:Vec::with_capacity(sommets), faces:Vec::with_capacity(triangles) };
+    for (i,r) in reperes.iter().enumerate() {
+        let t = i as f64/(anneaux-1) as f64;
+        let e = (1.0-t)*echelles[0]+t*echelles[1];
+        for &[x,y] in profil {
+            mesh.vertices.push(std::array::from_fn(|k| r[k]+e*(x*r[k+3]+y*r[k+6])));
+        }
+        if i>0 {
+            let z0 = axe(&reperes[i-1],9);
+            let z1 = axe(r,9);
+            let avance = |d| dot(d,z0)>0.0 && dot(d,z1)>0.0;
+            if !avance(sub(axe(r,0),axe(&reperes[i-1],0))) || (0..n).any(|j|
+                !avance(sub(mesh.vertices[i*n+j],mesh.vertices[(i-1)*n+j]))) {
+                return Err(format!("balayage aplati ou retourné entre les anneaux {} et {i}",i-1));
+            }
+        }
+    }
+
+    let mut uv = Vec::with_capacity(6*triangles);
+    let mut coutures = Vec::with_capacity(3*triangles);
+    let mut face = |ids,coords: [[f32;2];3],bords: [bool;3]| -> Result<(),String> {
+        let [[a,b],[c,d],[e,f]] = coords.map(|p| p.map(f64::from));
+        if !((c-a)*(f-b)>(d-b)*(e-a)) {
+            return Err("triangle UV aplati ou retourné à la précision de la carte".into());
+        }
+        mesh.faces.push(ids);
+        uv.extend(coords.into_iter().flatten());
+        coutures.extend(bords.map(u8::from));
+        Ok(())
+    };
+    for i in 0..anneaux-1 {
+        // Les repères sont échantillonnés à intervalles égaux de longueur d’arc.
+        let v = |k: usize| (0.5*k as f64/(anneaux-1) as f64) as f32;
+        for j in 0..n {
+            let a = i*n+indice(j);
+            let b = i*n+indice((j+1)%n);
+            face([a,b,b+n], [[u[j],v(i)],[u[j+1],v(i)],[u[j+1],v(i+1)]],
+                [i==0,j+1==n,false])?;
+            face([a,b+n,a+n], [[u[j],v(i)],[u[j+1],v(i+1)],[u[j],v(i+1)]],
+                [false,i+2==anneaux,j==0])?;
+        }
+    }
+    let largeur = (max[0]-min[0]).max(max[1]-min[1]);
+    for fin in [false,true] {
+        let debut = if fin { sommets-n } else { 0 };
+        for &[a,b,c] in &bouchon {
+            let ids = if fin { [a,b,c] } else { [a,c,b] };
+            let coords = ids.map(|j| {
+                let x = (section[j][0]-min[0])/largeur;
+                let y = (section[j][1]-min[1])/largeur;
+                [(if fin { 0.55+0.45*x } else { 0.45*(1.0-x) }) as f32,(0.55+0.45*y) as f32]
+            });
+            let bords = std::array::from_fn(|k| {
+                let ecart = ids[k].abs_diff(ids[(k+1)%3]);
+                ecart==1 || ecart==n-1
+            });
+            face(ids.map(|j| debut+indice(j)),coords,bords)?;
+        }
+    }
+    maillage::verifier(&mesh,true)?;
+    crate::croisements::verifier(&mesh)?;
+    Ok((mesh,uv,coutures))
+}

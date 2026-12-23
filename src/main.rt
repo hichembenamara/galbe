@@ -1,0 +1,630 @@
+#![dialect(Rust)]
+
+mod maillage;
+mod reparation;
+mod catmull;
+mod section;
+mod liquide;
+mod fumee;
+mod motifs;
+mod panorama;
+mod champs;
+mod cadrage;
+mod filtre;
+mod enveloppe;
+mod treillis;
+mod cintrage;
+mod espacement;
+mod courbure;
+mod alignement;
+mod chemins;
+mod vrille;
+mod glisser;
+mod plan;
+mod cercle;
+mod ajustement;
+mod criteres;
+mod racines;
+mod fibres;
+mod rail;
+mod balayage;
+mod peau;
+mod volume;
+mod coque;
+mod proximite;
+mod croisements;
+mod contacts;
+mod reduction;
+mod mesh;
+mod profil;
+mod reseau;
+mod scene;
+
+use std::io::{self, Read, Write};
+use mesh::Mesh;
+
+#[total]
+fn points(cells: u8) -> usize
+    ensures { result ≡ cells + 1 }
+{
+    cells as usize + 1
+}
+
+fn produit(a: [f64; 3], b: [f64; 3], c: [f64; 3]) -> [f64; 3] {
+    let (u,v,w) = (b[0]-a[0], b[1]-a[1], b[2]-a[2]);
+    let (p,q,r) = (c[0]-a[0], c[1]-a[1], c[2]-a[2]);
+    [v*r-w*q, w*p-u*r, u*q-v*p]
+}
+
+fn normal(a: [f64; 3], b: [f64; 3], c: [f64; 3]) -> [f64; 3] {
+    let [x,y,z] = produit(a,b,c);
+    let len = (x*x+y*y+z*z).sqrt();
+    if len == 0.0 { return [0.0; 3]; }
+    [x/len,y/len,z/len]
+}
+
+// Le volume signé n’est défini ici que pour des arêtes appariées et orientées.
+fn mesurer(mesh: &Mesh, extra: &str) -> Result<(), String> {
+    let v = &mesh.vertices;
+    let origine = v[0];
+    let mut min = origine;
+    let mut max = origine;
+    for point in v {
+        for i in 0..3 {
+            min[i] = min[i].min(point[i]);
+            max[i] = max[i].max(point[i]);
+        }
+    }
+    let mut aretes = std::collections::BTreeMap::new();
+    let (mut aire,mut volume) = (0.0,0.0);
+    let mut degeneres = 0;
+    for &[a,b,c] in &mesh.faces {
+        let [x,y,z] = produit(v[a],v[b],v[c]);
+        let norme = (x*x+y*y+z*z).sqrt();
+        if norme == 0.0 { degeneres += 1; }
+        aire += norme/2.0;
+        volume += ((v[a][0]-origine[0])*x+(v[a][1]-origine[1])*y+(v[a][2]-origine[2])*z)/6.0;
+        for (u,w) in [(a,b),(b,c),(c,a)] {
+            let compte = aretes.entry((u.min(w),u.max(w))).or_insert((0,0));
+            compte.0 += 1;
+            compte.1 += if u < w { 1 } else { -1 };
+        }
+    }
+    if !aire.is_finite() || !volume.is_finite() { return Err("mesure hors limites".to_owned()); }
+    let mut bords = 0;
+    let mut conflits = 0;
+    for &(n,sens) in aretes.values() {
+        if n == 1 { bords += 1; }
+        else if n != 2 || sens != 0 { conflits += 1; }
+    }
+    let volume = if bords+conflits+degeneres == 0 { volume.to_string() } else { "null".to_owned() };
+    let euler = v.len() as i64 - aretes.len() as i64 + mesh.faces.len() as i64;
+    println!("{{\"sommets\":{},\"aretes\":{},\"triangles\":{},\"bords\":{bords},\"conflits\":{conflits},\"degeneres\":{degeneres},\"euler\":{euler},\"min\":{:?},\"max\":{:?},\"aireMm2\":{aire},\"volumeSigneMm3\":{volume}{extra}}}",
+        v.len(),aretes.len(),mesh.faces.len(),min,max);
+    Ok(())
+}
+
+fn export(mesh: &Mesh, stl: bool, uv: Option<&[f32]>) -> io::Result<()> {
+    let mut out = io::BufWriter::new(io::stdout());
+    if stl {
+        writeln!(out, "solid galbe")?;
+        for &[a,b,c] in &mesh.faces {
+            let v = &mesh.vertices;
+            let [x,y,z] = normal(v[a],v[b],v[c]);
+            writeln!(out, "facet normal {x} {y} {z}\n outer loop")?;
+            for i in [a,b,c] {
+                let [x,y,z] = v[i];
+                writeln!(out, "  vertex {x} {y} {z}")?;
+            }
+            writeln!(out, " endloop\nendfacet")?;
+        }
+        writeln!(out, "endsolid galbe")?;
+    } else {
+        writeln!(out, "# Galbe | mm")?;
+        for &[x,y,z] in &mesh.vertices {
+            writeln!(out, "v {x} {y} {z}")?;
+        }
+        if let Some(carte) = uv {
+            for p in carte.chunks_exact(2) { writeln!(out, "vt {} {}",p[0],p[1])?; }
+        }
+        for (i,&[a,b,c]) in mesh.faces.iter().enumerate() {
+            if uv.is_some() {
+                let j=3*i+1;
+                writeln!(out, "f {}/{} {}/{} {}/{}",a+1,j,b+1,j+1,c+1,j+2)?;
+            } else {
+                writeln!(out, "f {} {} {}", a+1, b+1, c+1)?;
+            }
+        }
+    }
+    out.flush()
+}
+
+fn formes_obj(mut m: Mesh, texte: &str) -> Result<Mesh,String> {
+    maillage::verifier(&m,false)?;
+    let mut melange = peau::MelangeFormes::default();
+    melange.points = m.vertices;
+    for ligne in texte.lines().filter(|l| !l.trim().is_empty()) {
+        let mut mots = ligne.split_whitespace();
+        let poids = mots.next().and_then(|v| v.parse().ok()).ok_or("poids de forme attendu")?;
+        let mut indices = Vec::new();
+        let mut delta = Vec::new();
+        while let Some(indice) = mots.next() {
+            if indices.len() == melange.points.len() { return Err("trop de déplacements de forme".into()); }
+            indices.push(indice.parse::<u32>().map_err(|_| "indice de forme attendu")?);
+            let mut d = [0.;3];
+            for v in &mut d {
+                *v = mots.next().and_then(|v| v.parse().ok()).ok_or("déplacement XYZ attendu")?;
+            }
+            delta.push(d);
+        }
+        melange.ajouter(&indices,&delta,poids)?;
+    }
+    m.vertices = melange.resultat()?;
+    maillage::verifier(&m,false)?;
+    Ok(m)
+}
+
+fn deformer_obj(mut m: Mesh, squelette: &str, exposant: f64) -> Result<Mesh,String> {
+    maillage::verifier(&m,false)?;
+    let mut os = Vec::new();
+    let mut matrices = Vec::new();
+    for ligne in squelette.lines().filter(|l| !l.trim().is_empty()) {
+        if os.len() == 64 { return Err("64 os au maximum".into()); }
+        let mut segment = [0.;7];
+        let mut matrice = [0.;12];
+        let mut mots = ligne.split_whitespace();
+        for x in segment.iter_mut().chain(&mut matrice) {
+            *x = mots.next().and_then(|v| v.parse().ok()).ok_or("19 nombres attendus par os")?;
+        }
+        if mots.next().is_some() { return Err("19 nombres attendus par os".into()); }
+        os.push(segment);
+        matrices.push(matrice);
+    }
+    let (indices,poids) = peau::enveloppes(&m.vertices,&os,exposant)?;
+    m.vertices = peau::deformer(&m.vertices,&indices,&poids,&matrices)?;
+    maillage::verifier(&m,false)?;
+    Ok(m)
+}
+
+const USAGE: &str = "galbe [obj|stl|stats] [12..96] < piece.galbe\n+ - & | box sphere cylx cyly cylz torus cone capsule ellipsoid | XYZ dimensions [rot X Y Z]\n@ tour, @ vis, @ sections, @ extrude, @ ajour, @ tube, @ bezier, @ grille, @ ico, @ pignon\n! ligne, ! radial, ! miroir, ! deplacer, ! tourner, ! echelle, ! transformer PX PY PZ SX SY SZ RX RY RZ DX DY DZ\ngalbe [obj|stl|stats] (union|intersection|difference|remailler) DETAIL\ngalbe [obj|stl|stats] solidifier EPAISSEUR DECALAGE [constant] | reduire CIBLE ANGLE | projeter FORCE LISSAGE PASSES\ngalbe [obj|stl|stats] section NX NY NZ DECALAGE < piece.obj\ngalbe [obj|stl|stats] catmull NIVEAUX < piece.obj (lignes #cc : 0 normal, 1 pli, 2 diagonale de quad, 3 diagonale de polygone par coin, #poidsCC facultatif de 0 à 1 par coin, #sommetsCC de 0 à 1 par sommet)\ngalbe [obj|stl|stats] reparer MAX_COTES DIAMETRE_MAX_MM ERREUR_PLAN_MM < piece.obj\ngalbe [obj|stl|stats] deformer EXPOSANT < objet-et-os.txt\nOBJ, ligne ---, puis 19 nombres par os (tête, queue, rayon, matrice nette 3x4 en lignes).\ngalbe [obj|stl|stats] formes < objet-et-formes.txt\nOBJ, ligne ---, puis une ligne par forme : poids suivi des groupes indice (base 0) dx dy dz.\ngalbe [obj|stl|stats] liquide N PAS POSES TAILLE HAUTEUR APPORT X Y DUREE POSE\ngalbe [obj|stl|stats] fumee N PAS TAILLE VX VY VZ TURBULENCE SEUIL GRAINE\ngalbe panorama < lumiere.hdr (largeur et hauteur u32, puis RVB f32, petit-boutiste)\ngalbe matiere LARGEUR HAUTEUR < noeuds.txt (12 nombres par ligne, trois cartes RGB brutes)\ngalbe [obj|stl|stats] champ MODE CX CY CZ DX DY DZ DE VERS PROFIL CYCLES AMPLITUDE < piece.obj\nMode 6 : hauteurs filtrées [0,1] sur #champ, niveau neutre CX, #masque facultatif.\ngalbe [obj|stl|stats] rail N AX AY AZ TORSION DEBUT FIN S0 S1 < rail.txt\nPoints XYZ du rail, ligne ---, profil XY. Sans profil, stats donne les N repères.\ngalbe stats aligner COIN_A COIN_B JEU_MM TORSION (24 nombres : triangles A, B puis poids A, B)\ngalbe [obj|stl|stats] aplatir FACTEUR [centre X Y Z] [normale X Y Z] (OBJ avec #champ suivi des indices de sommets à partir de zéro)\ngalbe [obj|stl|stats] circulariser FACTEUR RAYON REGULIER [centre X Y Z] [normale X Y Z] (0 pour rayon moyen, régulier 0 ou 1, #champ suivi des paires de sommets)\ngalbe [obj|stl|stats] glisser DE VERS FACTEUR (OBJ, indices de sommets à partir de zéro, 0 < facteur < 1)\ngalbe stats trajet DEPART ARRIVEE (OBJ, indices à partir de zéro)\ngalbe [obj|stl|stats] vriller CX CY CZ AX AY AZ DEGRES (OBJ, poids 0 à 1 par sommet sur #masque)\ngalbe stats chemins (OBJ, graines 0 ou 1 par sommet sur #champ)\ngalbe stats criteres MODE MIN MAX (OBJ, 0 angle, 1 aire, 2 composante, 3 bord)\ngalbe stats ecart\ngalbe stats filtre LARGEUR HAUTEUR SEUIL_MM (tuile 32x32 max, pixels R V B NX NY NZ Z MATIERE)\ngalbe stats cadrage PENTE_X PENTE_Y (un point caméra X Y profondeur par ligne)\ngalbe stats racines N GRAINE AX AY AZ [DISTANCE_MIN_MM]\ngalbe [obj|stl|stats] fibres N GRAINE AX AY AZ LONGUEUR RAYON POINTE COURBURE GRAVITE VARIATION BRUIT SEGMENTS COTES [DISTANCE_MIN_MM]\nDensité facultative par sommet sur lignes #champ du support OBJ.\ngalbe [obj|stl|stats] enveloppe (sommets OBJ)\ngalbe [obj|stl|stats] cintrer AXE_0_1_2 OX OY OZ TORSION DEBUT FIN (OBJ puis --- puis contrôles XYZ)\ngalbe [obj|stl|stats] treillis NX NY NZ (OBJ, déplacements XYZ sur #treillis, poids facultatifs sur #masque)\ngalbe stats occlusion PORTEE_MM RAYON_MM ECHANTILLONS\ngalbe stats rayons PORTEE_MM (OBJ puis --- puis lignes X Y Z DX DY DZ)\ngalbe stats projection (OBJ cible puis source)\ngalbe stats contact MARGE_MM INCLUSION (0 ou 1)\nDeux OBJ sont séparés par une ligne ---.\nExemple : + box 0 0 0 60 60 60 10";
+
+fn calculer_rail(points: &[[f64;3]], n: usize, profil: &[[f64;2]], options: [f64;8])
+    -> Result<(Vec<[f64;12]>,f64,Mesh,Vec<f32>,Vec<u8>),String> {
+    let [x,y,z,torsion,debut,fin,a,b]=options;
+    if ![a,b].iter().all(|v| (0.001..=1000.).contains(v)) { return Err("échelle de profil invalide".into()); }
+    let (reperes,longueur)=rail::echantillonner(points,n,[x,y,z],torsion,debut,fin)?;
+    let (mesh,uv,coutures)=if profil.is_empty() {
+        (Mesh{vertices:Vec::new(),faces:Vec::new()},Vec::new(),Vec::new())
+    } else {
+        balayage::balayer(&reperes,profil,[a,b])?
+    };
+    Ok((reperes,longueur,mesh,uv,coutures))
+}
+
+fn lire_rail(fmt: &str, n: usize, options: [f64;8]) -> Result<(),String> {
+    let texte=io::read_to_string(io::stdin().take(65537)).map_err(|e| e.to_string())?;
+    if texte.len()>65536 { return Err("rail limité à 64 Kio".into()); }
+    let mut points=Vec::new();
+    let mut profil=Vec::new();
+    let mut section=false;
+    for ligne in texte.trim_start_matches('\u{feff}').lines().map(str::trim).filter(|l| !l.is_empty()) {
+        if ligne=="---" && !section { section=true; continue; }
+        let mut mots=ligne.split_whitespace();
+        let mut valeur=|| mots.next().and_then(|v| v.parse::<f64>().ok()).ok_or("coordonnée de rail attendue");
+        if section {
+            if profil.len()==256 { return Err("profil limité à 256 points".into()); }
+            profil.push([valeur()?,valeur()?]);
+        } else {
+            if points.len()==193 { return Err("rail limité à 193 points".into()); }
+            points.push([valeur()?,valeur()?,valeur()?]);
+        }
+        if mots.next().is_some() { return Err("point XYZ ou profil XY attendu".into()); }
+    }
+    if profil.is_empty() && (section || fmt!="stats") { return Err("profil XY attendu après ---".into()); }
+    let (rep,longueur,mesh,uv,_)=calculer_rail(&points,n,&profil,options)?;
+    if profil.is_empty() {
+        println!("{{\"longueurMm\":{longueur},\"reperes\":{:?}}}",rep);
+        Ok(())
+    } else if fmt=="stats" {
+        mesurer(&mesh,"")
+    } else {
+        export(&mesh,fmt=="stl",Some(&uv)).map_err(|e| e.to_string())
+    }
+}
+
+fn aligner(p: &[f64], i: usize, j: usize, jeu: f64, torsion: f64) -> Result<[f64;12],String> {
+    if p.len()!=24 { return Err("deux triangles et deux triplets de poids attendus".into()); }
+    let v=|k:usize| [p[k],p[k+1],p[k+2]];
+    alignement::calculer([v(0),v(3),v(6)],[v(9),v(12),v(15)],v(18),v(21),i,j,jeu,torsion)
+}
+
+fn run() -> Result<(), String> {
+    let mut args = std::env::args().skip(1);
+    let fmt = args.next().unwrap_or_else(|| "obj".to_owned());
+    if fmt == "--help" {
+        println!("{USAGE}");
+        return Ok(());
+    }
+    if fmt == "panorama" {
+        if args.next().is_some() { return Err(USAGE.into()); }
+        let mut entree = Vec::new();
+        io::stdin().take(4*1024*1024+1).read_to_end(&mut entree).map_err(|e| e.to_string())?;
+        let (w,h,pixels) = panorama::decoder(&entree)?;
+        let mut sortie = io::BufWriter::new(io::stdout().lock());
+        for n in [w,h] { sortie.write_all(&(n as u32).to_le_bytes()).map_err(|e|e.to_string())?; }
+        for x in pixels { sortie.write_all(&x.to_le_bytes()).map_err(|e|e.to_string())?; }
+        return sortie.flush().map_err(|e| e.to_string());
+    }
+    if fmt == "matiere" {
+        let largeur = args.next().and_then(|v| v.parse().ok()).ok_or(USAGE)?;
+        let hauteur = args.next().and_then(|v| v.parse().ok()).ok_or(USAGE)?;
+        if args.next().is_some() { return Err(USAGE.into()); }
+        let text = io::read_to_string(io::stdin().take(32769)).map_err(|e| e.to_string())?;
+        if text.len()>32768 { return Err("programme limité à 32 Kio".into()); }
+        let mut programme = Vec::new();
+        for ligne in text.lines() {
+            let mut mots = ligne.split_whitespace();
+            for _ in 0..12 {
+                programme.push(mots.next().and_then(|v| v.parse::<f64>().ok()).ok_or("12 nombres attendus par ligne")?);
+            }
+            if mots.next().is_some() || programme.len()>65*12 { return Err(USAGE.into()); }
+        }
+        let cartes = motifs::cuire(largeur,hauteur,&programme)?;
+        return io::stdout().write_all(&cartes).map_err(|e| e.to_string());
+    }
+    if !matches!(fmt.as_str(),"stats"|"obj"|"stl") { return Err(USAGE.into()); }
+    let mode = args.next().unwrap_or_else(|| "36".to_owned());
+    if mode=="aligner" {
+        let i=args.next().and_then(|v| v.parse().ok()).ok_or(USAGE)?;
+        let j=args.next().and_then(|v| v.parse().ok()).ok_or(USAGE)?;
+        let jeu=args.next().and_then(|v| v.parse().ok()).ok_or(USAGE)?;
+        let torsion=args.next().and_then(|v| v.parse().ok()).ok_or(USAGE)?;
+        if fmt!="stats" || args.next().is_some() { return Err(USAGE.into()); }
+        let t=io::read_to_string(io::stdin().take(4097)).map_err(|e| e.to_string())?;
+        if t.len()>4096 { return Err("ancrages limités à 4 Kio".into()); }
+        let valeurs=t.split_whitespace().map(|s| s.parse::<f64>()).collect::<Result<Vec<_>,_>>().map_err(|_| "coordonnée invalide")?;
+        println!("{{\"matrice\":{:?}}}",aligner(&valeurs,i,j,jeu,torsion)?);
+        return Ok(());
+    }
+    if mode=="filtre" {
+        if fmt!="stats" { return Err(USAGE.into()); }
+        let w=args.next().and_then(|v| v.parse().ok()).ok_or(USAGE)?;
+        let h=args.next().and_then(|v| v.parse().ok()).ok_or(USAGE)?;
+        let seuil=args.next().and_then(|v| v.parse().ok()).ok_or(USAGE)?;
+        if args.next().is_some() { return Err(USAGE.into()); }
+        let t=io::read_to_string(io::stdin().take(262145)).map_err(|e| e.to_string())?;
+        if t.len()>262144 { return Err("tuile limitée à 256 Kio".into()); }
+        let p=t.split_whitespace().map(|s| s.parse::<f64>()).collect::<Result<Vec<_>,_>>().map_err(|_| "pixel invalide")?;
+        for c in filtre::filtrer(&p,w,h,seuil)?.chunks_exact(3) {
+            println!("{} {} {}",c[0],c[1],c[2]);
+        }
+        return Ok(());
+    }
+    if mode=="cadrage" {
+        if fmt!="stats" { return Err("utiliser galbe stats cadrage".into()); }
+        let sx = args.next().and_then(|v| v.parse().ok()).ok_or(USAGE)?;
+        let sy = args.next().and_then(|v| v.parse().ok()).ok_or(USAGE)?;
+        if args.next().is_some() { return Err(USAGE.into()); }
+        let texte = io::read_to_string(io::stdin().take(32*1024*1024+1)).map_err(|e| e.to_string())?;
+        if texte.len()>32*1024*1024 { return Err("points limités à 32 Mio".into()); }
+        let mut points = Vec::new();
+        for ligne in texte.lines() {
+            if ligne.trim().is_empty() { continue; }
+            let mut xyz = ligne.split_whitespace();
+            if points.len()>=900000 { return Err("300 000 points au maximum".into()); }
+            for _ in 0..3 {
+                points.push(xyz.next().and_then(|s| s.parse().ok()).ok_or("trois coordonnées attendues")?);
+            }
+            if xyz.next().is_some() { return Err("un point par ligne".into()); }
+        }
+        let e = cadrage::enveloppe(&points,sx,sy)?;
+        let [dx,dy,recul] = cadrage::ajuster(e,sx,sy)?;
+        println!("[{dx},{dy},{recul}]");
+        return Ok(());
+    }
+    if mode=="rail" {
+        let n=args.next().and_then(|v| v.parse().ok()).ok_or(USAGE)?;
+        let mut options=[0.0;8];
+        for v in &mut options { *v=args.next().and_then(|v| v.parse().ok()).ok_or(USAGE)?; }
+        if args.next().is_some() { return Err(USAGE.into()); }
+        return lire_rail(&fmt,n,options);
+    }
+    let part = if mode=="liquide" || mode=="fumee" {
+        let n = args.next().and_then(|v| v.parse().ok()).ok_or(USAGE)?;
+        let pas = args.next().and_then(|v| v.parse().ok()).ok_or(USAGE)?;
+        let poses = if mode=="liquide" { args.next().and_then(|v| v.parse().ok()).ok_or(USAGE)? } else { 0 };
+        let mut options = [0.0;6];
+        for valeur in &mut options {
+            *valeur = args.next().and_then(|v| v.parse().ok()).ok_or(USAGE)?;
+        }
+        let indice = args.next().and_then(|v| v.parse::<u32>().ok()).ok_or(USAGE)?;
+        if args.next().is_some() { return Err(USAGE.into()); }
+        let [taille,a,b,c,d,e] = options;
+        if mode=="fumee" {
+            fumee::simuler(n,pas,taille,[a,b,c],d,e,indice)?.0
+        } else {
+            let pose = indice as usize;
+            if pose > poses { return Err("pose de liquide inconnue".into()); }
+            let (mut m,z,_) = liquide::simuler(n,pas,poses,taille,a,b,[c,d],e)?;
+            if pose > 0 {
+                let debut = (pose-1)*m.vertices.len();
+                for (p,h) in m.vertices.iter_mut().zip(&z[debut..]) { p[2] = *h; }
+            }
+            m
+        }
+    } else if mode=="aplatir" || mode=="circulariser" || mode=="glisser" || mode=="trajet" || mode=="vriller" || mode=="criteres" || mode=="chemins" || mode=="cintrer" || mode=="treillis" || mode=="champ" || mode=="racines" || mode=="fibres" || mode=="rayons" || mode=="occlusion" || mode=="projection" || mode=="contact" || mode=="formes" || mode=="deformer" || mode=="section" || mode=="catmull" || volume::MODES.contains(&mode.as_str()) {
+        let nombre = match mode.as_str() {
+            "chemins"|"criteres"|"trajet" if fmt!="stats" => return Err(USAGE.into()),
+            "chemins" => 0,
+            "trajet" => 2,
+            "vriller" => 7,
+            "criteres"|"glisser"|"circulariser" => 3,
+            "ecart" if fmt!="stats" => return Err("utiliser galbe stats ecart".into()),
+            "contact" if fmt!="stats" => return Err("utiliser galbe stats contact".into()),
+            "contact" => 2,
+            "occlusion" if fmt!="stats" => return Err("utiliser galbe stats occlusion".into()),
+            "rayons" if fmt!="stats" => return Err("utiliser galbe stats rayons".into()),
+            "projection" if fmt!="stats" => return Err("utiliser galbe stats projection".into()),
+            "enveloppe"|"ecart"|"formes"|"projection" => 0,
+            "racines" if fmt!="stats" => return Err("utiliser galbe stats racines".into()),
+            "racines" => 5,
+            "fibres" => 14,
+            "cintrer" => 7,
+            "section" => 4,
+            "champ" => 12,
+            "solidifier"|"reduire" => 2,
+            "treillis"|"projeter"|"reparer"|"occlusion" => 3,
+            _ => 1,
+        };
+        let mut options: [f64;14] = [0.0;14];
+        for valeur in &mut options[..nombre] {
+            *valeur = args.next().and_then(|v| v.parse().ok()).ok_or(USAGE)?;
+        }
+        let ajuster = mode=="aplatir" || mode=="circulariser";
+        if ajuster {
+            while let Some(cle)=args.next() {
+                let i=match cle.as_str() {
+                    "centre" => 3, "normale" => 7, _ => return Err(USAGE.into()),
+                };
+                if options[i]!=0.0 { return Err("paramètre d’ajustement répété".into()); }
+                options[i]=1.0;
+                for v in &mut options[i+1..i+4] {
+                    *v=args.next().and_then(|s| s.parse().ok()).ok_or(USAGE)?;
+                }
+            }
+        }
+        if mode=="solidifier" {
+            if let Some(option)=args.next() {
+                if option!="constant" { return Err(USAGE.into()); }
+                options[2]=1.0;
+            }
+        }
+        let distance = if mode=="racines" || mode=="fibres" {
+            args.next().map(|x| x.parse::<f64>()).transpose().map_err(|_| USAGE)?.unwrap_or(0.0)
+        } else { 0.0 };
+        if args.next().is_some() { return Err(USAGE.into()); }
+        const MAX_OBJ: usize = 48*1024*1024;
+        let text = io::read_to_string(io::stdin().take((MAX_OBJ+1) as u64)).map_err(|e| e.to_string())?;
+        if text.len()>MAX_OBJ { return Err("OBJ limité à 48 Mio".into()); }
+        let mut pos = 0;
+        let mut separation = None;
+        for ligne in text.split_inclusive('\n') {
+            if ligne.trim()=="---" {
+                if separation.is_some() { return Err("deux OBJ au maximum".into()); }
+                separation = Some((pos,pos+ligne.len()));
+            }
+            pos += ligne.len();
+        }
+        let (premier,second) = match separation {
+            Some((debut,fin)) => (&text[..debut],Some(&text[fin..])),
+            None => (&text[..],None),
+        };
+        let source_obj = premier;
+        let premier = maillage::lire_obj(premier)?;
+        if mode=="trajet" || mode=="glisser" {
+            if second.is_some() || options[..2].iter().any(|v| v.fract()!=0.0 || !(0.0..300000.0).contains(v)) {
+                return Err("un OBJ et deux indices de sommets attendus".into());
+            }
+        }
+        if mode=="trajet" {
+            let (sommets,longueur)=chemins::trajet(&premier,options[0] as usize,options[1] as usize)?;
+            println!("{{\"sommets\":{:?},\"longueurMm\":{:?}}}",sommets,longueur);
+            return Ok(());
+        }
+        if mode=="criteres" {
+            if second.is_some() || !(0.0..=3.0).contains(&options[0]) || options[0].fract()!=0.0 {
+                return Err("un maillage et un mode de sélection de 0 à 3 attendus".into());
+            }
+            let valeurs=criteres::selection(&premier,options[0] as usize,options[1],options[2])?;
+            println!("{{\"valeurs\":{:?}}}",valeurs);
+            return Ok(());
+        }
+        if mode=="rayons" || mode=="occlusion" {
+            let mut valeurs = Vec::new();
+            for ligne in second.ok_or("rayons après --- attendus")?.lines() {
+                let mut mots = ligne.split_whitespace();
+                if valeurs.len()>=6*262144 { return Err("262144 rayons maximum".into()); }
+                for _ in 0..6 {
+                    valeurs.push(mots.next().and_then(|v| v.parse::<f64>().ok()).ok_or(USAGE)?);
+                }
+                if mots.next().is_some() { return Err(USAGE.into()); }
+            }
+            let impacts = if mode=="occlusion" {
+                proximite::occlusion(&premier,&valeurs,options[0],options[1],options[2])?
+            } else { proximite::rayons(&premier,&valeurs,options[0])? };
+            println!("{:?}",impacts);
+            return Ok(());
+        }
+        if mode=="projection" {
+            let autre = maillage::lire_obj(second.ok_or("deux OBJ attendus")?)?;
+            let valeurs = proximite::correspondances(&premier,&autre)?;
+            println!("{:?}",valeurs);
+            return Ok(());
+        }
+        if mode=="contact" {
+            if options[1]!=0.0 && options[1]!=1.0 { return Err("inclusion attendue 0 ou 1".into()); }
+            let autre = maillage::lire_obj(second.ok_or("deux OBJ attendus")?)?;
+            let [d,s,a,b,c,x,i,j] = contacts::mesurer(&premier,&autre,options[0],options[1]==1.0)?;
+            println!("{{\"distanceMm\":{},\"etat\":\"{}\",\"faces\":[{},{}],\"contacts\":{},\"croisements\":{},\"interieurs\":[{},{}]}}",
+                d,["separe","contact","croisement","inclusion"][s as usize],a as usize,b as usize,c as usize,x as usize,i as usize,j as usize);
+            return Ok(());
+        }
+        if mode=="section" {
+            if second.is_some() { return Err("un seul OBJ attendu".into()); }
+            let (m,[contours,ajouts,aire,avant,apres]) = section::couper(&premier,[options[0],options[1],options[2]],options[3])?;
+            if fmt=="stats" {
+                return mesurer(&m,&format!(
+                    r#","section":{{"contours":{contours},"trianglesAjoutes":{ajouts},"aireMm2":{aire},"volumeAvantMm3":{avant},"volumeApresMm3":{apres}}}"#));
+            }
+            m
+        } else if mode=="catmull" {
+            if second.is_some() || !(1.0..=3.0).contains(&options[0]) || options[0].fract()!=0.0 {
+                return Err("un OBJ et 1 à 3 niveaux entiers attendus".into());
+            }
+            let mut drapeaux = Vec::new();
+            let mut poids = Vec::new();
+            let mut sommets = Vec::new();
+            for ligne in source_obj.lines() {
+                let mut mots = ligne.split_whitespace();
+                let cle = mots.next();
+                if cle==Some("#poidsCC") || cle==Some("#sommetsCC") {
+                    let (liste,n) = if cle==Some("#sommetsCC") { (&mut sommets,premier.vertices.len()) }
+                                    else { (&mut poids,3*premier.faces.len()) };
+                    if mots.clone().next().is_none() { return Err("ligne de poids Catmull-Clark vide".into()); }
+                    for v in mots {
+                        if liste.len()>=n { return Err("trop de poids Catmull-Clark".into()); }
+                        liste.push(v.parse::<f64>().map_err(|_| "poids Catmull-Clark invalide")?);
+                    }
+                    continue;
+                }
+                if cle!=Some("#cc") { continue; }
+                if mots.clone().next().is_none() { return Err("ligne #cc vide".into()); }
+                for v in mots {
+                    if drapeaux.len()>=3*premier.faces.len() { return Err("trop de drapeaux #cc".into()); }
+                    drapeaux.push(v.parse::<u8>().map_err(|_| "drapeau de coin #cc invalide")?);
+                }
+            }
+            if drapeaux.is_empty() { drapeaux.resize(3*premier.faces.len(),0); }
+            if !sommets.is_empty() {
+                let aretes = if poids.is_empty() { None } else { Some(poids.as_slice()) };
+                catmull::subdiviser_plis(&premier,&drapeaux,options[0] as usize,aretes,&sommets)?
+            } else if poids.is_empty() {
+                catmull::subdiviser(&premier,&drapeaux,options[0] as usize)?
+            } else {
+                catmull::subdiviser_pondere(&premier,&drapeaux,options[0] as usize,&poids)?
+            }
+        } else if mode=="glisser" {
+            glisser::sommet(premier,options[0] as usize,options[1] as usize,options[2])?
+        } else if mode=="cintrer" {
+            if options[0].fract()!=0.0 || !(0.0..=2.0).contains(&options[0]) { return Err("axe 0, 1 ou 2 attendu".into()); }
+            let mut points = Vec::new();
+            for ligne in second.ok_or("contrôles du rail après --- attendus")?.lines() {
+                if ligne.trim().is_empty() { continue; }
+                if points.len()>=193 { return Err("rail limité à 193 points".into()); }
+                let mut mots = ligne.split_whitespace();
+                let mut p = [0.0;3];
+                for v in &mut p { *v = mots.next().and_then(|v| v.parse().ok()).ok_or(USAGE)?; }
+                if mots.next().is_some() { return Err(USAGE.into()); }
+                points.push(p);
+            }
+            let (m,longueur)=cintrage::deformer(premier,&points,options[0] as usize,
+                [options[1],options[2],options[3]],options[4],options[5],options[6])?;
+            if fmt=="stats" { return mesurer(&m,&format!(r#","longueurMm":{longueur}"#)); }
+            m
+        } else if ajuster || mode=="vriller" || mode=="chemins" || mode=="treillis" || mode=="champ" || mode=="racines" || mode=="fibres" {
+            let second = second.map(maillage::lire_obj).transpose()?;
+            let (mut source,mut masque) = (Vec::new(),Vec::new());
+            for ligne in source_obj.lines() {
+                let mut mots = ligne.split_whitespace();
+                let cle = mots.next();
+                let maximum = if cle==Some("#treillis") { 3*512 } else if mode=="circulariser" { 2*premier.vertices.len() } else { premier.vertices.len() };
+                let valeurs = match cle {
+                    Some("#treillis") if mode=="treillis" => &mut source,
+                    Some("#champ") if mode!="treillis" => &mut source,
+                    Some("#masque") => &mut masque,
+                    _ => continue,
+                };
+                if mots.clone().next().is_none() { return Err("ligne de champ vide".into()); }
+                for v in mots {
+                    if valeurs.len()>=maximum { return Err("trop de valeurs par sommet".into()); }
+                    valeurs.push(v.parse::<f64>().map_err(|_| "nombre attendu pour le champ")?);
+                }
+            }
+            if mode=="chemins" {
+                if second.is_some() || !masque.is_empty() { return Err("un seul maillage avec ses graines attendu".into()); }
+                println!("{{\"valeurs\":{:?}}}",chemins::distances(&premier,&source)?);
+                return Ok(());
+            }
+            if ajuster {
+                if second.is_some() || !masque.is_empty() { return Err("un OBJ et sa sélection sur #champ attendus".into()); }
+                let (m,b) = ajustement::calculer(premier,mode=="circulariser",&source,options[..11].try_into().unwrap())?;
+                if fmt=="stats" {
+                    let [x,y,z,u,v,w,r,pa,pb,ra,rb,d]=b;
+                    return mesurer(&m,&format!(r#","centre":[{x},{y},{z}],"normale":[{u},{v},{w}],"rayon":{r},"ecartPlanAvantMm":{pa},"ecartPlanApresMm":{pb},"ecartRayonAvantMm":{ra},"ecartRayonApresMm":{rb},"deplacementMaxMm":{d}"#));
+                }
+                m
+            } else if mode=="vriller" {
+                if second.is_some() || !source.is_empty() { return Err("un seul OBJ et ses poids sur #masque attendus".into()); }
+                vrille::deformer(premier,[options[0],options[1],options[2]],[options[3],options[4],options[5]],options[6],&masque)?
+            } else if mode=="treillis" {
+                if second.is_some() || options[..3].iter().any(|v| v.fract()!=0.0 || !(2.0..=8.0).contains(v)) {
+                    return Err("un OBJ et trois dimensions entières de 2 à 8 attendus".into());
+                }
+                treillis::deformer(premier,std::array::from_fn(|i| options[i] as usize),&source,&masque)?
+            } else if mode=="champ" {
+                let (m,valeurs) = champs::calculer(premier,second.as_ref(),options[..12].try_into().unwrap(),&source,&masque)?;
+                if fmt=="stats" {
+                    println!("{{\"valeurs\":{:?}}}",valeurs);
+                    return Ok(());
+                }
+                m
+            } else {
+                if second.is_some() || !masque.is_empty() || options[0].fract()!=0.0 ||
+                   options[1].fract()!=0.0 || !(0.0..=u32::MAX as f64).contains(&options[1]) {
+                    return Err("un support, un nombre entier et une graine u32 attendus".into());
+                }
+                let r = racines::distribuer(&premier,&source,options[0] as usize,options[1] as u32,
+                                            [options[2],options[3],options[4]])?;
+                let r = espacement::filtrer(r,distance)?;
+                if mode=="racines" {
+                    println!("{:?}",r);
+                    return Ok(());
+                }
+                fibres::generer(&r,options[5..].try_into().unwrap())?
+            }
+        } else if mode=="formes" {
+            formes_obj(premier,second.ok_or("séparateur --- et formes attendus")?)?
+        } else if mode=="deformer" {
+            deformer_obj(premier,second.ok_or("séparateur --- et squelette attendus")?,options[0])?
+        } else {
+            let second = second.map(maillage::lire_obj).transpose()?;
+            let (m,bilan) = volume::calculer(&premier,second.as_ref(),&mode,[options[0],options[1],options[2]])?;
+            if mode=="reparer" && fmt=="stats" {
+                let [trous,ajouts,faces,coques,cavites] = bilan;
+                return mesurer(&m,&format!(
+                    r#","reparation":{{"trous":{trous},"trianglesAjoutes":{ajouts},"trianglesRetournes":{faces},"coquesRetournees":{coques},"cavites":{cavites}}}"#));
+            }
+            if mode=="ecart" {
+                println!("{{\"allerMm\":{},\"retourMm\":{},\"rmsMm\":{},\"echantillons\":{}}}",
+                    bilan[1],bilan[2],bilan[3],bilan[4] as usize);
+                return Ok(());
+            }
+            m
+        }
+    } else {
+        let cells = mode.parse::<u8>().unwrap_or(0);
+        if !(12..=96).contains(&cells) || args.next().is_some() { return Err(USAGE.into()); }
+        let text = io::read_to_string(io::stdin().take(16385)).map_err(|e| e.to_string())?;
+        if text.len()>16384 { return Err("recette limitée à 16 Kio".into()); }
+        scene::build(&text,cells)?
+    };
+    if fmt == "stats" { return mesurer(&part,""); }
+    export(&part, fmt == "stl",None).map_err(|e| e.to_string())
+}
+
+fn main() {
+    if let Err(e) = run() {
+        eprintln!("Galbe — {e}");
+        std::process::exit(2);
+    }
+}

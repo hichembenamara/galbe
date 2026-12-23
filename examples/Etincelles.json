@@ -1,0 +1,15 @@
+{
+  "action":"construire",
+  "etapes":[
+    {"action":"fabriquer","nom":"Granule d’ambre","recette":"@ ico 1.8 2"},
+    {"action":"regler","objet":1,"p":[0,0,15],"r":[0,0,0],"rgb":[251,130,40],"metal":0.42,"rough":0.25},
+    {"action":"fabriquer","nom":"Buse","recette":"@ tour 48 0 0 18 0 18 3 13 4 10 9 9 13 7 13 7 5 0 5"},
+    {"action":"regler","objet":2,"p":[0,0,0],"r":[0,0,0],"rgb":[24,43,59],"metal":0.57,"rough":0.33},
+    {"action":"fabriquer","nom":"Lèvre dorée","recette":"@ tour 48 7 11 9.5 11 9.5 13 7 13 7 11"},
+    {"action":"regler","objet":3,"p":[0,0,0],"r":[0,0,0],"rgb":[245,172,71],"metal":0.62,"rough":0.33},
+    {"action":"fabriquer","nom":"Piste","recette":"@ tour 96 0 -3 103 -3 104 -2 104 -1 103 0 0 0"},
+    {"action":"regler","objet":4,"p":[0,0,0],"r":[0,0,0],"rgb":[33,118,123],"metal":0.11,"rough":0.44},
+    {"action":"particules","objet":1,"nombre":24,"graine":42,"rayon":1.8,"duree":2,"cadence":30,"vitesse":[0,0,135],"dispersion":33,"rotation":240,"gravite":[0,0,-230],"sol":0,"rebond":0.6},
+    {"action":"plateau","plateau":{"camera":{"nom":"Galerie","position":[170,-310,150],"cible":[0,0,18],"focale":57,"capteur":36,"roulis":0},"lumieres":[{"type":"soleil","nom":"Fenêtre","position":[-92,-110,175],"cible":[0,0,16],"rgb":[255,230,200],"intensite":1050},{"type":"soleil","nom":"Découpe","position":[106,130,145],"cible":[0,0,12],"rgb":[191,222,255],"intensite":840},{"type":"point","nom":"Retour","position":[102,-85,63],"rgb":[255,202,141],"intensite":7}],"environnement":{"rgb":[89,106,117],"intensite":0.6,"sol":true}}}
+  ]
+}

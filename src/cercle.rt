@@ -1,0 +1,114 @@
+#![dialect(Rust)]
+
+use crate::maillage::{dot, normal, sub, Point};
+use crate::mesh::Mesh;
+use std::collections::BTreeSet;
+use std::f64::consts::{PI, TAU};
+
+pub fn ordonner(mesh: &Mesh, aretes: &[usize]) -> Result<Vec<usize>, String> {
+    let n = aretes.len()/2;
+    if n < 3 || aretes.len()%2 != 0 || n > mesh.vertices.len()
+        || mesh.vertices.len() > 300000 || mesh.faces.len() > 200000 {
+        return Err("nombre d’arêtes ou taille du maillage invalide".into());
+    }
+    let mut absentes = BTreeSet::new();
+    let mut voisins = vec![[usize::MAX; 2]; mesh.vertices.len()];
+    let mut debut = usize::MAX;
+    for paire in aretes.chunks_exact(2) {
+        let (a,b) = (paire[0],paire[1]);
+        if a == b || a.max(b) >= voisins.len() || !absentes.insert((a.min(b),a.max(b))) {
+            return Err("arête invalide ou dupliquée".into());
+        }
+        for (u,v) in [(a,b),(b,a)] {
+            let place = voisins[u].iter_mut().find(|x| **x == usize::MAX)
+                .ok_or("branche dans la boucle")?;
+            *place = v;
+        }
+        debut = debut.min(a).min(b);
+    }
+    for &[a,b,c] in &mesh.faces {
+        for (u,v) in [(a,b),(b,c),(c,a)] {
+            absentes.remove(&(u.min(v),u.max(v)));
+        }
+        if absentes.is_empty() { break; }
+    }
+    if !absentes.is_empty() { return Err("arête absente du maillage".into()); }
+    let mut ordre = vec![debut];
+    let mut courant = voisins[debut][0].min(voisins[debut][1]);
+    let mut precedent = debut;
+    while courant != debut {
+        if courant == usize::MAX || ordre.len() >= n { return Err("boucle ouverte".into()); }
+        ordre.push(courant);
+        let [a,b] = voisins[courant];
+        (precedent,courant) = (courant,if a == precedent { b } else { a });
+    }
+    if ordre.len() != n { return Err("une seule boucle fermée attendue".into()); }
+    Ok(ordre)
+}
+
+// Un seul passage de la coupure de atan2 ; chaque corde reste dans son secteur (< π).
+fn orientation(angles: &[f64]) -> Result<f64, String> {
+    let mut sens = 0.0;
+    let mut tours = 0_i32;
+    let mut precedent = angles[angles.len()-1];
+    for &angle in angles {
+        let mut pas = angle-precedent;
+        if pas > PI { pas -= TAU; tours -= 1; }
+        if pas < -PI { pas += TAU; tours += 1; }
+        if pas.abs() <= 1e-12 || PI-pas.abs() <= 1e-12 {
+            return Err("deux directions confondues ou opposées".into());
+        }
+        if sens != 0.0 && pas.signum() != sens { return Err("ordre angulaire incohérent".into()); }
+        sens = pas.signum();
+        precedent = angle;
+    }
+    if tours.abs() != 1 { return Err("la boucle doit effectuer un seul tour".into()); }
+    Ok(sens)
+}
+
+pub fn positions(points: &[Point], centre: Point, normale: Point, rayon: Option<f64>,
+                 regulier: bool) -> Result<(Vec<Point>,f64), String> {
+    if !(3..=300000).contains(&points.len()) || centre.iter().any(|x| !x.is_finite())
+        || rayon.is_some_and(|r| !r.is_finite() || r <= 0.0) {
+        return Err("points, centre ou rayon invalides".into());
+    }
+    let longueur = dot(normale,normale).sqrt();
+    if !longueur.is_finite() || (longueur-1.0).abs() > 1e-9 { return Err("normale unitaire attendue".into()); }
+    let normale = normale.map(|x| x/longueur);
+    let mut axe = [0.0;3];
+    let k = (0..3).min_by(|&a,&b| normale[a].abs().total_cmp(&normale[b].abs())).unwrap();
+    axe[k] = 1.0;
+    let u = normal([0.0;3],normale,axe);
+    let l = dot(u,u).sqrt();
+    let u = u.map(|x| x/l);
+    let v = normal([0.0;3],normale,u);
+    let mut angles = Vec::with_capacity(points.len());
+    let mut moyenne = 0.0;
+    for (i,&p) in points.iter().enumerate() {
+        let d = sub(p,centre);
+        let (x,y) = (dot(d,u),dot(d,v));
+        let r = x.hypot(y);
+        let echelle = d.iter().fold(0.0_f64,|m,x| m.max(x.abs()));
+        if !r.is_finite() || r <= 1e-12*echelle { return Err("projection radiale nulle ou ambiguë".into()); }
+        moyenne += (r-moyenne)/(i+1) as f64;
+        angles.push(y.atan2(x));
+    }
+    let sens = orientation(&angles)?;
+    let rayon = rayon.unwrap_or(moyenne);
+    let pas = sens*TAU/points.len() as f64;
+    let depart = angles[0];
+    let mut resultat = Vec::with_capacity(points.len());
+    for (i,angle) in angles.iter_mut().enumerate() {
+        let (s,c) = (if regulier { depart+i as f64*pas } else { *angle }).sin_cos();
+        let direction: Point = std::array::from_fn(|k| c*u[k]+s*v[k]);
+        let p: Point = std::array::from_fn(|k| centre[k]+rayon*direction[k]);
+        let d = sub(p,centre).map(|x| x/rayon);
+        if d.iter().zip(direction).any(|(x,y)| !x.is_finite() || (x-y).abs() > 1e-8) {
+            return Err("cercle non représentable à cette échelle".into());
+        }
+        *angle = dot(d,v).atan2(dot(d,u));
+        resultat.push(p);
+    }
+    if orientation(&angles)? != sens { return Err("orientation perdue à cette échelle".into()); }
+    Ok((resultat,rayon))
+}

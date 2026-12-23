@@ -1,0 +1,275 @@
+#![dialect(Rust)]
+
+use crate::mesh::Mesh;
+
+type Point = [f64; 3];
+
+// The homogeneous determinants below contain at most 24 signed products of three
+// binary64 inputs. Their exponents start at -3222 and fit in 100 64-bit limbs.
+fn add_product(sums: &mut [[u64; 100]; 2], factors: [f64; 3], mut negative: bool) {
+    let mut limbs = [1u64,0,0];
+    let mut exponent = 0;
+    for (i,x) in factors.into_iter().enumerate() {
+        let bits = x.to_bits();
+        let exp = ((bits >> 52) & 2047) as usize;
+        let mut mantissa = bits & ((1u64 << 52)-1);
+        if exp != 0 { mantissa |= 1u64 << 52; }
+        if mantissa == 0 { return; }
+        negative ^= x.is_sign_negative();
+        exponent += exp.saturating_sub(1);
+        let mut carry = 0u128;
+        for limb in &mut limbs[..=i] {
+            let v = *limb as u128 * mantissa as u128 + carry;
+            *limb = v as u64;
+            carry = v >> 64;
+        }
+    }
+    let sum = &mut sums[negative as usize];
+    let mut at = exponent / 64;
+    let shift = exponent % 64;
+    let mut carry = 0u128;
+    for limb in limbs {
+        let v = sum[at] as u128 + ((limb as u128) << shift) + carry;
+        sum[at] = v as u64;
+        carry = v >> 64;
+        at += 1;
+    }
+    while carry != 0 {
+        let v = sum[at] as u128 + carry;
+        sum[at] = v as u64;
+        carry = v >> 64;
+        at += 1;
+    }
+}
+
+fn sign(sums: [[u64;100];2]) -> i8 {
+    sums[0].iter().rev().cmp(sums[1].iter().rev()) as i8
+}
+
+pub(crate) fn orient2(a: Point, b: Point, c: Point, [x,y]: [usize;2]) -> i8 {
+    let left = (a[x]-c[x])*(b[y]-c[y]);
+    let right = (a[y]-c[y])*(b[x]-c[x]);
+    let det = left-right;
+    if det.abs() > (left.abs()+right.abs())*8.0*f64::EPSILON + 8.0*f64::MIN_POSITIVE {
+        return if det > 0.0 { 1 } else { -1 };
+    }
+    if (a[x]==c[x] || b[y]==c[y]) && (a[y]==c[y] || b[x]==c[x]) { return 0; }
+    let mut sums = [[0;100];2];
+    for (p,q) in [(a,b),(b,c),(c,a)] {
+        add_product(&mut sums,[p[x],q[y],1.0],false);
+        add_product(&mut sums,[p[y],q[x],1.0],true);
+    }
+    sign(sums)
+}
+
+fn det3(a: Point, b: Point, c: Point, d: Point) -> (f64,f64) {
+    let mut det = 0.0;
+    let mut bound = 0.0;
+    for (i,j,k) in [(0,1,2),(1,2,0),(2,0,1)] {
+        let left = (b[j]-d[j])*(c[k]-d[k]);
+        let right = (b[k]-d[k])*(c[j]-d[j]);
+        let u = a[i]-d[i];
+        det += u*(left-right);
+        bound += u.abs()*(left.abs()+right.abs());
+    }
+    (det,bound)
+}
+
+fn sums3(a: Point, b: Point, c: Point, d: Point) -> [[u64;100];2] {
+    let mut sums = [[0;100];2];
+    // Cofactors of the unit column, with cyclic order of the three remaining rows.
+    for (rows,neg) in [([b,c,d],true),([a,c,d],false),([a,b,d],true),([a,b,c],false)] {
+        let [p,q,r] = rows;
+        for (i,j,k) in [(0,1,2),(1,2,0),(2,0,1)] {
+            add_product(&mut sums,[p[i],q[j],r[k]],neg);
+            add_product(&mut sums,[p[i],q[k],r[j]],!neg);
+        }
+    }
+    sums
+}
+
+pub(crate) fn orient3(a: Point, b: Point, c: Point, d: Point) -> i8 {
+    if d==a || d==b || d==c { return 0; }
+    let (det,bound) = det3(a,b,c,d);
+    // Inputs are bounded by 1e6, including in the absolute underflow allowance.
+    if det.abs() > bound*32.0*f64::EPSILON + 1e-299 {
+        return if det > 0.0 { 1 } else { -1 };
+    }
+    if (0..3).any(|k| a[k]==b[k] && a[k]==c[k] && a[k]==d[k]) { return 0; }
+    sign(sums3(a,b,c,d))
+}
+
+// |det(a,b,c,d)| / area. Keep the low bits of near-coplanar coordinates
+// until after subtraction, and scale in two steps to avoid premature underflow.
+pub(crate) fn hauteur(a: Point, b: Point, c: Point, d: Point, area: f64) -> f64 {
+    let (det,bound) = det3(a,b,c,d);
+    if det.abs()>bound*0.001 + 1e-295 { return det.abs()/area; }
+    if (0..3).any(|k| a[k]==b[k] && a[k]==c[k] && a[k]==d[k]) { return 0.; }
+    let [mut pos,mut neg] = sums3(a,b,c,d);
+    if pos.iter().rev().cmp(neg.iter().rev()).is_lt() { std::mem::swap(&mut pos,&mut neg); }
+    let (mut borrow,mut prev,mut mantissa,mut exponent) = (false,0,0.,0);
+    for (i,(p,n)) in pos.into_iter().zip(neg).enumerate() {
+        let (x,b1) = p.overflowing_sub(n);
+        let (digit,b2) = x.overflowing_sub(borrow as u64);
+        borrow = b1 || b2;
+        if digit!=0 {
+            mantissa = digit as f64 + (prev as f64)*2f64.powi(-64);
+            exponent = (64*i) as i32 - 3222;
+        }
+        prev = digit;
+    }
+    let half = exponent/2;
+    (mantissa * 2f64.powi(half) / area) * 2f64.powi(exponent-half)
+}
+
+pub(crate) fn projection([a,b,c]: [Point;3]) -> [usize;2] {
+    let axes = [[1,2],[2,0],[0,1]];
+    let area = |[x,y]: [usize;2]| ((b[x]-a[x])*(c[y]-a[y])-(b[y]-a[y])*(c[x]-a[x])).abs();
+    let best = *axes.iter().max_by(|&&i,&&j| area(i).total_cmp(&area(j))).unwrap();
+    // A rounded minor can be nonzero even for an exactly collinear projection.
+    if orient2(a,b,c,best)!=0 { return best; }
+    axes.into_iter().find(|&v| orient2(a,b,c,v)!=0).unwrap_or(best)
+}
+
+fn inside(s: [i8;3]) -> bool {
+    s.iter().all(|&v| v>=0) || s.iter().all(|&v| v<=0)
+}
+
+pub(crate) fn inside2(p: Point, [a,b,c]: [Point;3], axes: [usize;2]) -> bool {
+    inside([orient2(a,b,p,axes),orient2(b,c,p,axes),orient2(c,a,p,axes)])
+}
+
+fn between(p: Point, a: Point, b: Point, axes: [usize;2]) -> bool {
+    axes.iter().all(|&k| p[k]>=a[k].min(b[k]) && p[k]<=a[k].max(b[k]))
+}
+
+// This edge has no allowed (topologically shared) endpoint on the other triangle.
+pub(crate) fn edge_hits(p: Point, q: Point, s: i8, t: i8, face: [Point;3]) -> bool {
+    if s*t>0 { return false; }
+    if s*t<0 {
+        let [a,b,c] = face;
+        return inside([orient3(p,q,a,b),orient3(p,q,b,c),orient3(p,q,c,a)]);
+    }
+    let axes = projection(face);
+    if s==0 && inside2(p,face,axes) || t==0 && inside2(q,face,axes) { return true; }
+    if s!=0 || t!=0 { return false; }
+    for i in 0..3 {
+        let (a,b) = (face[i],face[(i+1)%3]);
+        let (u,v) = (orient2(p,q,a,axes),orient2(p,q,b,axes));
+        if u==0 && between(a,p,q,axes) || v==0 && between(b,p,q,axes) { return true; }
+        if u*v<0 && orient2(a,b,p,axes)*orient2(a,b,q,axes)<0 { return true; }
+    }
+    false
+}
+
+fn intersect(mesh: &Mesh, a: [usize;3], b: [usize;3]) -> bool {
+    let p = a.map(|v| mesh.vertices[v]);
+    let q = b.map(|v| mesh.vertices[v]);
+    let shared = a.map(|v| b.contains(&v));
+    let count = shared.iter().filter(|&&s| s).count();
+    if count==3 { return true; }
+    if count==2 {
+        let k = shared.iter().position(|&s| !s).unwrap();
+        let other = q[b.iter().position(|v| !a.contains(v)).unwrap()];
+        if orient3(p[0],p[1],p[2],other)!=0 { return false; }
+        let (u,v) = (p[(k+1)%3],p[(k+2)%3]);
+        let axes = projection(p);
+        return orient2(u,v,p[k],axes)==orient2(u,v,other,axes);
+    }
+    let sq = q.map(|v| orient3(p[0],p[1],p[2],v));
+    if sq[0]!=0 && sq[0]==sq[1] && sq[0]==sq[2] { return false; }
+    let sp = p.map(|v| orient3(q[0],q[1],q[2],v));
+    if sp[0]!=0 && sp[0]==sp[1] && sp[0]==sp[2] { return false; }
+    // With one common vertex, any intersection beyond it reaches an opposite edge.
+    for (points,sides,skip,other) in [(p,sp,shared,q),(q,sq,b.map(|v| a.contains(&v)),p)] {
+        for i in 0..3 {
+            let j = (i+1)%3;
+            if !skip[i] && !skip[j] && edge_hits(points[i],points[j],sides[i],sides[j],other) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+#[derive(Clone,Copy)]
+pub(crate) struct Bounds { pub lo: Point, pub hi: Point }
+
+impl Bounds {
+    fn overlaps(self, other: Self) -> bool {
+        (0..3).all(|k| self.lo[k]<=other.hi[k] && other.lo[k]<=self.hi[k])
+    }
+
+    fn extend(&mut self, p: Point) {
+        for k in 0..3 {
+            self.lo[k] = self.lo[k].min(p[k]);
+            self.hi[k] = self.hi[k].max(p[k]);
+        }
+    }
+}
+
+pub(crate) struct Face { pub id: usize, pub bounds: Bounds }
+pub(crate) struct Node { pub bounds: Bounds, pub begin: usize, pub end: usize, pub children: Option<[usize;2]> }
+
+fn build(faces: &mut [Face], begin: usize, nodes: &mut Vec<Node>) -> usize {
+    let mut bounds = faces[0].bounds;
+    for f in &faces[1..] {
+        bounds.extend(f.bounds.lo);
+        bounds.extend(f.bounds.hi);
+    }
+    let id = nodes.len();
+    nodes.push(Node { bounds, begin, end: begin+faces.len(), children: None });
+    if faces.len()>6 {
+        let extent = |k:usize| bounds.hi[k]-bounds.lo[k];
+        let axis = (0..3).max_by(|&i,&j| extent(i).total_cmp(&extent(j))).unwrap();
+        let center = |f:&Face| f.bounds.lo[axis]+f.bounds.hi[axis];
+        let mid = faces.len()/2;
+        faces.select_nth_unstable_by(mid, |a,b| center(a).total_cmp(&center(b)));
+        let (left,right) = faces.split_at_mut(mid);
+        nodes[id].children = Some([build(left,begin,nodes),build(right,begin+mid,nodes)]);
+    }
+    id
+}
+
+pub(crate) fn arbre(mesh: &Mesh) -> (Vec<Face>, Vec<Node>) {
+    let mut faces: Vec<_> = mesh.faces.iter().enumerate().map(|(id,f)| {
+        let [a,b,c] = f.map(|v| mesh.vertices[v]);
+        let mut bounds = Bounds { lo:a, hi:a };
+        bounds.extend(b);
+        bounds.extend(c);
+        Face { id,bounds }
+    }).collect();
+    let mut nodes = Vec::new();
+    build(&mut faces,0,&mut nodes);
+    (faces,nodes)
+}
+
+pub fn verifier(mesh: &Mesh) -> Result<(),String> {
+    if mesh.faces.len()<2 { return Ok(()); }
+    let (faces,nodes) = arbre(mesh);
+    let mut stack = Vec::new();
+    let mut work = 0usize;
+    let limit = 4096 + 256*faces.len();
+    for (i,f) in faces.iter().enumerate() {
+        stack.push(0);
+        while let Some(n) = stack.pop() {
+            if work>=limit {
+                return Err("contrôle des auto-intersections trop coûteux".to_string());
+            }
+            work += 1;
+            let node = &nodes[n];
+            if node.end<=i+1 || !f.bounds.overlaps(node.bounds) { continue; }
+            if let Some(children) = node.children {
+                stack.extend(children);
+            } else {
+                for g in &faces[(i+1).max(node.begin)..node.end] {
+                    work += 1;
+                    if f.bounds.overlaps(g.bounds) && intersect(mesh,mesh.faces[f.id],mesh.faces[g.id]) {
+                        return Err(format!("auto-intersection entre triangles {} et {}",f.id,g.id));
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}

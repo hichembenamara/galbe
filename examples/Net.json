@@ -1,0 +1,9 @@
+{
+  "noeuds": [
+    {"id":"source","type":"composee"},
+    {"id":"net","type":"debruiter","entree":"source","seuilMm":4},
+    {"id":"doux","type":"debruiter","entree":"net","seuilMm":4},
+    {"id":"halo","type":"lueur","entree":"doux","seuil":1.1,"rayon":9,"force":0.16}
+  ],
+  "sortie":"halo"
+}

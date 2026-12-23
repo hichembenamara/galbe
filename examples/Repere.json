@@ -1,0 +1,21 @@
+{
+  "action":"construire",
+  "etapes":[
+    {"action":"fabriquer","nom":"Plaque de registre · pan coupé","recette":"@ extrude 3 -44 -29 34 -29 44 -19 44 29 -41 29 -44 26"},
+    {"action":"regler","objet":1,"rgb":[26,49,71],"metal":0.21,"rough":0.58},
+    {"action":"fabriquer","nom":"Équerre ivoire","recette":"@ extrude .4 -4 -3 3 -3 3 -1 -1 -1 -1 4 -4 4\n! deplacer -24 14 3"},
+    {"action":"regler","objet":2,"rgb":[241,219,176],"metal":0.04,"rough":0.64},
+    {"action":"fabriquer","nom":"Flèche corail","recette":"@ extrude .4 -4 -3 0 -3 4 0 0 4 0 1 -4 1\n! deplacer 23 14 3"},
+    {"action":"regler","objet":3,"rgb":[246,142,92],"metal":0.04,"rough":0.64},
+    {"action":"fabriquer","nom":"Fourche de registre","recette":"@ extrude .4 -4 -3 4 -3 4 3 2 3 2 -1 -1 -1 -1 4 -4 4\n! deplacer -24 -15 3"},
+    {"action":"regler","objet":4,"rgb":[118,223,203],"metal":0.04,"rough":0.64},
+    {"action":"fabriquer","nom":"Index en gradins","recette":"@ extrude .4 -4 -4 4 -4 4 -2 1 -2 1 1 -1 1 -1 4 -4 4\n! deplacer 23 -15 3"},
+    {"action":"regler","objet":5,"rgb":[230,192,103],"metal":0.04,"rough":0.64},
+    {"action":"plateau","plateau":{
+      "camera":{"nom":"Rotation du dépoli","position":[0,0,180],"cible":[0,0,3],"focale":55,"capteur":36,"roulis":0,
+        "cles":[{"t":0,"position":[0,0,180],"cible":[0,0,3],"roulis":0},{"t":1,"position":[2,-1,167],"cible":[2,-1,3],"roulis":7}]},
+      "lumieres":[{"type":"soleil","nom":"Boîte diffuse","position":[-40,20,110],"cible":[0,0,0],"rgb":[255,243,216],"intensite":950}],
+      "environnement":{"rgb":[112,134,157],"intensite":0.65,"sol":true}
+    }}
+  ]
+}

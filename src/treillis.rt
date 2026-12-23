@@ -1,0 +1,56 @@
+#![dialect(Rust)]
+
+use crate::maillage::{self, dot, normal, Point};
+use crate::mesh::Mesh;
+
+fn melanger(a: f64, b: f64, t: f64) -> f64 {
+    if t == 1.0 { b } else { a + (b-a)*t }
+}
+
+pub fn deformer(mut a: Mesh, grille: [usize;3], controles: &[f64], masque: &[f64]) -> Result<Mesh,String> {
+    let [nx,ny,nz] = grille;
+    if grille.iter().any(|n| !(2..=8).contains(n)) || controles.len()!=3*nx*ny*nz
+        || controles.iter().any(|d| !(d.abs()<=1e6)) {
+        return Err("dimensions ou déplacements du treillis invalides".into());
+    }
+    if !masque.is_empty() && (masque.len()!=a.vertices.len()
+        || masque.iter().any(|v| !(0.0..=1.0).contains(v))) {
+        return Err("masque du treillis invalide".into());
+    }
+    maillage::verifier(&a,false)?;
+    let [lo,hi] = maillage::bornes(&a);
+    if (0..3).any(|k| lo[k]==hi[k]) { return Err("dimension plate du treillis".into()); }
+    crate::croisements::verifier(&a)?;
+    if controles.iter().all(|&d| d==0.0) { return Ok(a); }
+
+    let mut sommets = a.vertices.clone();
+    for (i,p) in sommets.iter_mut().enumerate() {
+        let poids = masque.get(i).copied().unwrap_or(1.0);
+        if poids==0.0 { continue; }
+        let u: Point = std::array::from_fn(|k| (p[k]-lo[k])/(hi[k]-lo[k])*(grille[k]-1) as f64);
+        let [x,y,z] = std::array::from_fn(|k| (u[k] as usize).min(grille[k]-2));
+        let [tx,ty,tz] = [u[0]-x as f64,u[1]-y as f64,u[2]-z as f64];
+        for k in 0..3 {
+            let ligne = |j,h| {
+                let base: usize = 3*(x+nx*(j+ny*h))+k;
+                melanger(controles[base],controles[base+3],tx)
+            };
+            let plan = |h| melanger(ligne(y,h),ligne(y+1,h),ty);
+            let d = poids*melanger(plan(z),plan(z+1),tz);
+            if d!=0.0 { p[k] += d; }
+            if !(p[k].abs()<=1e6) { return Err("sommet déformé hors limites".into()); }
+        }
+    }
+    if sommets==a.vertices { return Ok(a); }
+    for (i,&face) in a.faces.iter().enumerate() {
+        let [p,q,r] = face.map(|v| a.vertices[v]);
+        let [s,t,u] = face.map(|v| sommets[v]);
+        let n = normal(s,t,u);
+        if dot(n,n)<=0.0 || dot(n,normal(p,q,r))<=0.0 {
+            return Err(format!("triangle {i} aplati ou retourné par le treillis"));
+        }
+    }
+    a.vertices = sommets;
+    crate::croisements::verifier(&a)?;
+    Ok(a)
+}

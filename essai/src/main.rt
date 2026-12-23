@@ -1,0 +1,11 @@
+#[total]
+pub fn plafonner(demande: u8, limite: u8) -> u8
+    ensures { result ≡ min demande limite }
+{
+    if demande < limite { demande } else { limite }
+}
+
+#[unconfined]
+fn main() {
+    println!("{} {} {}", plafonner(12, 64), plafonner(64, 64), plafonner(240, 64));
+}

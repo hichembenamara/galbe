@@ -1,0 +1,16 @@
+{
+  "action":"construire",
+  "etapes":[
+    {"action":"fabriquer","nom":"Velours safran","recette":"@ grille 3 9 36 80"},
+    {"action":"deplacer","objet":1,"mode":"sommets","indices":[12,13,14],"attendu":3,"delta":[0,-5,3]},
+    {"action":"deplacer","objet":1,"mode":"sommets","indices":[15,16,17],"attendu":3,"delta":[0,-18,7]},
+    {"action":"deplacer","objet":1,"mode":"sommets","indices":[18,19,20],"attendu":3,"delta":[0,-38,8]},
+    {"action":"deplacer","objet":1,"mode":"sommets","indices":[21,22,23],"attendu":3,"delta":[0,-58,9]},
+    {"action":"deplacer","objet":1,"mode":"sommets","indices":[24,25,26],"attendu":3,"delta":[0,-78,10]},
+    {"action":"regler","objet":1,"p":[0,22,10],"r":[0,0,0],"rgb":[218,108,38],"metal":0.12,"rough":0.53},
+    {"action":"tissu","objet":1,"epingles":[0,1,2,3,4,5,6,7,8,9,10,11],"autoCollision":{"distanceMm":2.2},"gravite":[0,0,-280],"duree":0.56,"poses":8,"iterations":10},
+    {"action":"fabriquer","nom":"Socle de présentation","recette":"@ extrude 8 -22 -23 22 -23 24 -21 24 21 22 23 -22 23 -24 21 -24 -21"},
+    {"action":"regler","objet":2,"p":[0,0,2],"r":[0,0,0],"rgb":[34,62,70],"rough":0.38,"metal":0.38},
+    {"action":"plateau","plateau":{"camera":{"nom":"Le pli","position":[89,-71,51],"cible":[0,0,13],"focale":56,"capteur":36,"roulis":0},"lumieres":[{"type":"soleil","nom":"Lumière rasante","position":[-60,-72,95],"cible":[0,0,10],"rgb":[255,225,182],"intensite":980},{"type":"soleil","nom":"Contre-jour","position":[57,86,75],"cible":[0,0,10],"rgb":[183,215,255],"intensite":800}],"environnement":{"rgb":[122,137,144],"intensite":0.55,"sol":true}}}
+  ]
+}

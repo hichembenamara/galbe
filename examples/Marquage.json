@@ -1,0 +1,23 @@
+{
+  "action": "construire",
+  "etapes": [
+    {
+      "action": "extruderSVG", "nom": "Plaque 41 · laiton satiné", "hauteur": 3, "toleranceMm": 0.06,
+      "svg": "<svg xmlns='http://www.w3.org/2000/svg'><path fill-rule='evenodd' d='M-50 -19 H43 L50 -12 V16 Q50 19 47 19 H-43 L-50 12 Z M-43 -13 h8 q2 0 2 2 t-2 2 h-8 q-2 0 -2 -2 t2 -2 z M35 13 h8 q2 0 2 2 t-2 2 h-8 q-2 0 -2 -2 t2 -2 z M-31 -5 l7 0 7 11 -7 0 z M-19 -5 h7 l7 11 h-7 z M-7 -5 h7 l7 11 h-7 z M22 -11 H26 V1 H29 V5 H26 V10 H22 V5 H13 V1 L18 -11 H21 L17 1 H22 Z M33 -7 l5 -4 h4 v21 h-5 v-15 l-4 3 z'/></svg>"
+    },
+    {"action": "regler", "objet": 1, "rgb": [196, 146, 81], "metal": 0.66, "rough": 0.39},
+    {
+      "action": "extruderSVG", "nom": "Émail pétrole · graduation", "hauteur": 0.25,
+      "svg": "<svg><path d='M-31 11 h32 v.55 h-32 z M-31 12.5 h.65 v2.2 h-.65 z M-27 12.5 h.45 v1.2 h-.45 z M-23 12.5 h.45 v1.2 h-.45 z M-19 12.5 h.45 v1.2 h-.45 z M-15 12.5 h.65 v2.2 h-.65 z M-11 12.5 h.45 v1.2 h-.45 z M-7 12.5 h.45 v1.2 h-.45 z M-3 12.5 h.45 v1.2 h-.45 z M1 12.5 h.65 v2.2 h-.65 z'/></svg>"
+    },
+    {"action": "regler", "objet": 2, "p": [0, 0, 3], "rgb": [33, 72, 75], "metal": 0.15, "rough": 0.42},
+    {"action": "plateau", "plateau": {
+      "camera": {"nom": "Plaque de série", "position": [16, -61, 138], "cible": [0, 0, 1.5], "focale": 43, "capteur": 36, "roulis": 0},
+      "lumieres": [
+        {"type": "soleil", "nom": "Lumière du banc", "position": [-40, -55, 87], "cible": [0, 0, 0], "rgb": [255, 239, 209], "intensite": 1180},
+        {"type": "soleil", "nom": "Retour froid", "position": [42, 63, 54], "cible": [0, 0, 0], "rgb": [174, 218, 234], "intensite": 640}
+      ],
+      "environnement": {"rgb": [56, 71, 72], "intensite": 0.58, "sol": true}
+    }}
+  ]
+}

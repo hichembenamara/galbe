@@ -1,0 +1,15 @@
+{
+  "action":"construire",
+  "vue":{"az":0.73,"el":0.67,"zoom":1,"pan":[0,0],"mid":[0,0,0],"diam":69,"t":0,"soleil":-68,"largeur":960,"fond":"dark"},
+  "etapes":[
+    {"action":"ajouter","forme":"cube","nom":"Brut"},
+    {"action":"regler","objet":1,"s":[1.6,1.2,0.6],"rgb":[53,100,111],"metal":0.58,"rough":0.32},
+    {"action":"solidifier","objet":1,"epaisseur":3,"decalage":-1},
+    {"action":"fabriquer","nom":"Foret Ø12","recette":"@ tour 64 0 -15 6 -15 6 15 0 15"},
+    {"action":"booleen","objet":2,"outil":3,"operation":"difference","detail":56,"nom":"Carter percé"},
+    {"action":"fabriquer","nom":"Portée en bronze","recette":"@ tour 64 6.1 8.95 11 8.95 11 9.5 10.5 10 8.1 10 7.6 10.9 6.1 10.9 6.1 8.95"},
+    {"action":"regler","objet":5,"rgb":[215,137,76],"metal":0.71,"rough":0.27},
+    {"action":"fabriquer","nom":"Vis à empreinte creuse","recette":"@ tour 6 0 9 2.2 9 2.2 9.65 1.95 9.9 0.94 9.9 0.94 9.38 0 9.38\n! deplacer -19 -13 0\n! ligne 2 38 0 0\n! ligne 2 0 26 0"},
+    {"action":"regler","objet":6,"rgb":[187,200,201],"metal":0.76,"rough":0.25}
+  ]
+}

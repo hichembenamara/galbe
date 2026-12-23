@@ -1,0 +1,2 @@
+# Contour XY en U, épaisseur de 8 mm
+@ extrude 8 -20 -20 20 -20 20 20 12 20 12 -12 -12 -12 -12 20 -20 20

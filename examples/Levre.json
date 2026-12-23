@@ -1,0 +1,22 @@
+{
+  "action":"construire",
+  "vue":{"az":0.32,"el":0.66,"zoom":1,"pan":[0,0],"mid":[0,0,0],"diam":105,"t":0,"soleil":-55,"largeur":960,"fond":"dark"},
+  "etapes":[
+    {"action":"ajouter","forme":"cube","nom":"Carter · trois côtés"},
+    {"action":"supprimerFaces","objet":1,"faces":[2,3]},
+    {"action":"deplacer","objet":1,"mode":"sommets","indices":[0,3,4,7],"delta":[-7,0,0]},
+    {"action":"deplacer","objet":1,"mode":"sommets","indices":[1,2,5,6],"delta":[7,0,0]},
+    {"action":"deplacer","objet":1,"mode":"sommets","indices":[0,1,2,3],"delta":[0,0,9]},
+    {"action":"deplacer","objet":1,"mode":"sommets","indices":[4,5,6,7],"delta":[0,0,-9]},
+    {"action":"projeterUV","objet":1,"mode":"boite"},
+    {"action":"memoriserUV","objet":1,"nom":"Décor"},
+    {"action":"regler","objet":1,"p":[-26,0,-3],"rgb":[21,114,128],"metal":0.32,"rough":0.33,"damier":false},
+    {"action":"dupliquer","objet":1,"nom":"Carter · tour complet"},
+    {"action":"regler","objet":2,"p":[26,0,-3]},
+    {"action":"extruderBord","objet":1,"mode":"aretes","indices":[11,14,16],"attendu":3,"delta":[0,0,6]},
+    {"action":"selectionner","objet":2,"nom":"Contour","critere":"bord"},
+    {"action":"extruderBord","objet":2,"mode":"aretes","selection":"Contour","attendu":4,"delta":[0,0,6]},
+    {"action":"matiere","objet":1,"faces":[10,11,12,13,14,15],"matiere":{"nom":"Lèvre","rgb":[242,162,63],"metal":0.42,"rough":0.3}},
+    {"action":"matiere","objet":2,"faces":[10,11,12,13,14,15,16,17],"matiere":{"nom":"Lèvre","rgb":[242,162,63],"metal":0.42,"rough":0.3}}
+  ]
+}

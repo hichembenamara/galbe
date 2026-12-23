@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Galbe · Cinéma</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#f5f1e8;background:#101213;font:14px/1.45 system-ui,sans-serif;--panel:#1a1d1f;--line:#34383a;--sub:#b1bbbe;--a:#ffb373;color-scheme:dark}
+body{display:grid;grid-template-rows:auto minmax(0,1fr);height:100dvh}
+header,footer,.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header{padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+header strong{letter-spacing:-.7px;font-size:19px}header b{font-weight:400;color:var(--a);margin-left:4px}
+button,input,select{font:inherit;color:inherit;accent-color:var(--a);min-width:0}
+button,select,input[type=text]{cursor:pointer;border:1px solid #44494d;border-radius:7px;background:#282c2f;padding:7px 10px}
+button:hover,select:hover{border-color:var(--a)}button:disabled{opacity:.52}button.prime{background:var(--a);color:#241508;font-weight:650}button[aria-pressed=true]{color:var(--a);border-color:#a86736}
+main{display:grid;grid-template-columns:minmax(0,1fr) 302px;min-height:0}
+aside{background:var(--panel);overflow:auto;border-left:1px solid var(--line);padding:17px}
+article{min-width:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:auto}
+.rail{padding:13px 18px;font:12px ui-monospace,monospace;color:var(--sub)}
+#shot{color:#ffd3ad}#status{color:#ffd3ad;overflow-wrap:anywhere;white-space:pre-wrap;max-width:70ch}
+.auto{margin-left:auto}#plateau{display:grid;place-items:center;min-height:0;overflow:hidden}
+canvas{display:block;width:100%;height:100%;object-fit:contain;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+footer{padding:16px;background:var(--panel);border-top:1px solid var(--line)}
+#timeline{width:100%;margin:0;cursor:pointer}#horloge{font:14px ui-monospace,monospace}
+#plans{display:flex;width:100%;gap:3px}#plans button{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:left;padding:7px 12px;border-radius:4px}
+h2{font-size:12px;letter-spacing:1px;text-transform:uppercase;font-weight:600;color:#deddd8;margin:0 0 10px}
+section+section{padding-top:15px;margin-top:16px;border-top:1px solid var(--line)}
+label{display:grid;grid-template-columns:90px minmax(0,1fr) 57px;align-items:center;min-height:32px;font-size:13px}
+label output{text-align:right;font:12px ui-monospace,monospace;color:var(--a)}
+select{width:100%}input[type=range]{width:100%;cursor:pointer}p{margin:8px 0 0;color:var(--sub);font-size:12px}
+#cles{margin-top:7px}#cles button{padding:3px 6px;font-size:12px}
+#guide{width:100%;cursor:text;margin-bottom:6px}
+:focus-visible{outline:2px solid #ffddbc;outline-offset:3px}
+@media(max-width:810px),(max-height:520px){body{display:block}main{display:block}#plateau{height:min(56vw,68vh)}aside{border-left:none}header{padding:8px}.rail{padding:10px}label{min-height:40px}}
+</style>
+<header>
+<svg width="26" height="26" viewBox="0 0 36 36" aria-hidden="true"><path fill="#ffa866" fill-rule="evenodd" d="M18 1 34 10V26L18 35 2 26V10ZM18 8 8 14V23L18 29 28 23V19H17V14H28Z"/></svg>
+<strong>Galbe <b>Cinéma</b></strong>
+<button id="atelier" hidden>← Atelier</button><span class="auto"></span>
+<button id="ouvrir">Ouvrir…</button><input id="fichier" type="file" accept=".galbecine,.galbe,.obj" hidden>
+<button id="sauver">Enregistrer le projet</button><button id="png" class="prime">Image HD ↓</button><button id="video">Vidéo ↓</button></header>
+<main><article>
+<div class="rail row"><span id="shot">Préparation du plateau…</span><span class="auto" id="stats"></span></div>
+<div id="plateau"><canvas id="ecran" width="960" height="540" aria-label="Aperçu de la caméra en perspective"></canvas></div>
+<footer>
+<div id="plans"><button style="flex:9" data-t="0">01　Signal</button><button style="flex:12.5" data-t="9">02　Prise</button><button style="flex:10.5" data-t="21.5">03　Contact</button></div>
+<input type="range" min="0" max="768" step="1" id="timeline" aria-label="Position en images">
+<button id="lecture" class="prime">▶ Lecture</button><button id="prev" title="Image précédente" aria-label="Image précédente">−1</button><button id="next" title="Image suivante" aria-label="Image suivante">+1</button><output id="horloge"></output>
+<span class="auto"></span><select style="width:auto" id="taille" aria-label="Définition"><option value="640">360p</option><option value="960" selected>540p</option><option value="1280">720p</option><option value="1920">1080p</option></select>
+<span role="status" id="status"></span>
+</footer></article>
+<aside>
+<section><h2>Scène</h2><div class="row"><button id="film">Le Passage</button><button id="piece" hidden>Ma pièce</button><button id="reset" title="Réinitialiser les paramètres de la scène">Réinitialiser</button></div>
+<p id="info">Fiction sur une prothèse. Glisse pour tourner la caméra. Molette pour zoomer. Espace pour lire.</p></section>
+<section><h2>Caméra</h2><div id="cam"></div>
+<div class="row"><button id="cle">◇ Poser une clé</button><button id="retirer">Retirer</button></div>
+<div id="cles" class="row"></div><p>La caméra et l’exposition s’interpolent entre les clés. Modifier une valeur sur une piste animée crée une clé.</p></section>
+<section><h2>Éclairage</h2><div id="lum"></div></section>
+<section><h2 id="titreMat">Prothèse</h2><select id="finition" aria-label="Finition"><option>Ivoire</option><option>Titane nuit</option><option>Émeraude</option></select><div id="rig"></div></section>
+<section><h2>Direction de plan</h2>
+<form id="instruction"><input type="text" id="guide" placeholder="Gros plan chaud, fond flou" maxlength="160" aria-label="Description du plan"><button>Appliquer au cadrage</button></form>
+<p>Commandes locales de cadrage, lumière et netteté. Ouvre aussi les fichiers .galbe et OBJ de Galbe pour les filmer sur un plateau tournant.</p></section>
+</aside>
+</main>
+<script>
+'use strict';
+/*MODULES*/
+</script>
+</html>

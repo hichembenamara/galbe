@@ -1,0 +1,22 @@
+{
+  "action":"construire",
+  "vue":{"az":0.42,"el":0.29,"zoom":1,"pan":[0,0],"mid":[0,0,-1],"diam":78,"t":0,"soleil":-72,"largeur":960,"fond":"dark"},
+  "etapes":[
+    {"action":"ajouter","forme":"sphere","segments":64,"nom":"Diatomée · globe"},
+    {"action":"regler","objet":1,"p":[0,0,5],"rgb":[255,255,255],"rough":0.39,"metal":0.38},
+    {"action":"projeterUV","objet":1,"mode":"sphere"},
+    {"action":"cuireMatiere","objet":1,"largeur":256,"hauteur":256,"noeuds":[{"id":"longitudes","type":"onde","cyclesU":21,"cyclesV":0,"phase":0,"modulation":"mat","force":0},{"id":"cercles","type":"onde","cyclesU":0,"cyclesV":11,"phase":0,"modulation":"mat","force":0},{"id":"maille","type":"produit","a":"longitudes","b":"cercles"},{"id":"filets","type":"rampe","a":"maille","min":0.07,"max":0.62},{"id":"mat","type":"constante","valeur":0.38}],"sortie":{"couleur":"filets","rugosite":"mat","relief":"maille","force":0.14,"couleurs":[[10,58,66],[88,236,207]]}},
+    {"action":"fabriquer","nom":"Tambour · cylindre","recette":"@ tour 80 0 -19.5 14 -19.5 14 -13 0 -13"},
+    {"action":"regler","objet":2,"rgb":[255,255,255],"metal":0.57,"rough":0.34},
+    {"action":"projeterUV","objet":2,"mode":"cylindre"},
+    {"action":"cuireMatiere","objet":2,"largeur":256,"hauteur":256,"noeuds":[{"id":"longitudes","type":"onde","cyclesU":56,"cyclesV":0,"phase":0,"modulation":"mat","force":0},{"id":"cercles","type":"onde","cyclesU":0,"cyclesV":1,"phase":0,"modulation":"mat","force":0},{"id":"maille","type":"produit","a":"longitudes","b":"cercles"},{"id":"filets","type":"rampe","a":"maille","min":0.02,"max":0.52},{"id":"mat","type":"constante","valeur":0.38}],"sortie":{"couleur":"filets","rugosite":"mat","relief":"maille","force":0.14,"couleurs":[[58,37,35],[255,168,69]]}},
+    {"action":"fabriquer","nom":"Socle · embase","recette":"@ tour 96 0 -21 15 -21 16 -20.3 16 -19.5 15 -19 0 -19"},
+    {"action":"regler","objet":3,"rgb":[192,120,56],"rough":0.32,"metal":0.8},
+    {"action":"fabriquer","nom":"Socle · coupe","recette":"@ tour 96 0 -13.7 15 -13.7 15.4 -13.4 15.4 -12.6 14.5 -12 10 -10.9 8 -9.6 8 -8.4 7.8 -8 0 -8"},
+    {"action":"regler","objet":4,"rgb":[220,166,83],"rough":0.31,"metal":0.8},
+    {"action":"fabriquer","nom":"Orbital · inclinaison","recette":"@ tour 96 18.6 -0.62 19.1 -0.82 19.6 -0.62 19.6 0.62 19.1 0.82 18.6 0.62 18.6 -0.62"},
+    {"action":"regler","objet":5,"p":[0,0,5],"r":[46,18,17],"rgb":[224,167,77],"metal":0.81,"rough":0.29},
+    {"action":"fabriquer","nom":"Orbital · méridien","recette":"@ tour 96 20 -0.27 20.45 -0.27 20.45 0.27 20 0.27 20 -0.27"},
+    {"action":"regler","objet":6,"p":[0,0,5],"r":[-29,46,15],"rgb":[240,203,123],"metal":0.66,"rough":0.29}
+  ]
+}

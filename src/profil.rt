@@ -1,0 +1,656 @@
+#![dialect(Rust)]
+
+use crate::mesh::Mesh;
+
+const MAX_TRIANGLES: usize = 200_000;
+type Point = [f64; 3];
+type Plan = [f64; 2];
+
+fn nombre(token: &str) -> Result<f64, &'static str> {
+    let value = token.parse::<f64>().map_err(|_| "nombre invalide")?;
+    if !value.is_finite() || value.abs() > 10000.0 {
+        return Err("nombre non fini ou hors de ±10 000 mm");
+    }
+    Ok(value)
+}
+
+fn entier(token: Option<&str>, minimum: usize) -> Result<usize, &'static str> {
+    let value = token.and_then(|t| t.parse::<usize>().ok()).ok_or("entier attendu")?;
+    if !(minimum..=MAX_TRIANGLES).contains(&value) { return Err("entier hors limites"); }
+    Ok(value)
+}
+
+fn points<'a, const N: usize>(tokens: impl Iterator<Item = &'a str>) -> Result<Vec<[f64; N]>, &'static str> {
+    let mut list = Vec::new();
+    let mut point = [0.0; N];
+    let mut count = 0;
+    for token in tokens {
+        point[count] = nombre(token)?;
+        count += 1;
+        if count == N {
+            list.push(point);
+            count = 0;
+        }
+    }
+    if count != 0 { return Err("coordonnées incomplètes"); }
+    Ok(list)
+}
+
+fn mesh(triangles: usize) -> Result<Mesh, &'static str> {
+    if triangles > MAX_TRIANGLES { return Err("200 000 triangles maximum"); }
+    Ok(Mesh { vertices: Vec::new(), faces: Vec::with_capacity(triangles) })
+}
+
+fn difference(a: Point, b: Point) -> Point {
+    [a[0]-b[0], a[1]-b[1], a[2]-b[2]]
+}
+
+fn produit(a: Point, b: Point) -> Point {
+    [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]]
+}
+
+fn scalaire(a: Point, b: Point) -> f64 {
+    a[0]*b[0] + a[1]*b[1] + a[2]*b[2]
+}
+
+fn unitaire(v: Point) -> Result<Point, &'static str> {
+    let len = scalaire(v, v).sqrt();
+    if len == 0.0 { return Err("direction dégénérée"); }
+    Ok(v.map(|x| x/len))
+}
+
+fn orientation(a: Plan, b: Plan, c: Plan) -> f64 {
+    (b[0]-a[0])*(c[1]-a[1]) - (b[1]-a[1])*(c[0]-a[0])
+}
+
+fn entre(a: Plan, b: Plan, p: Plan) -> bool {
+    (0..2).all(|k| a[k].min(b[k]) <= p[k] && p[k] <= a[k].max(b[k]))
+}
+
+fn croisement(a: Plan, b: Plan, c: Plan, d: Plan) -> bool {
+    let (u, v) = (orientation(a, b, c), orientation(a, b, d));
+    let (w, x) = (orientation(c, d, a), orientation(c, d, b));
+    if u == 0.0 && entre(a, b, c) || v == 0.0 && entre(a, b, d)
+        || w == 0.0 && entre(c, d, a) || x == 0.0 && entre(c, d, b) { return true; }
+    (u < 0.0 && v > 0.0 || u > 0.0 && v < 0.0)
+        && (w < 0.0 && x > 0.0 || w > 0.0 && x < 0.0)
+}
+
+pub(crate) fn contour(points: &mut [Plan]) -> Result<(), &'static str> {
+    let n = points.len();
+    if n < 3 { return Err("contour de trois points minimum"); }
+    if n > 1024 { return Err("contour limité à 1 024 points"); }
+    let mut aire = 0.0;
+    for i in 0..n {
+        let [a, b, c] = [points[(i+n-1)%n], points[i], points[(i+1)%n]];
+        if b == c || orientation(a, b, c) == 0.0 && !entre(a, c, b) {
+            return Err("arête dégénérée dans le contour");
+        }
+        aire += orientation(points[0], b, c);
+    }
+    for i in 0..n {
+        let (a, b) = (points[i], points[(i+1)%n]);
+        for j in i+2..n {
+            let end = (j+1)%n;
+            if end != i && croisement(a, b, points[j], points[end]) {
+                return Err("contour auto-intersecté");
+            }
+        }
+    }
+    if aire == 0.0 { return Err("contour d’aire nulle"); }
+    if aire < 0.0 { points.reverse(); }
+    Ok(())
+}
+
+pub(crate) fn trianguler(points: &[Plan]) -> Result<Vec<[usize; 3]>, &'static str> {
+    let mut ring: Vec<usize> = (0..points.len()).collect();
+    let mut faces = Vec::with_capacity(points.len()-2);
+    let mut budget = 20000000;
+    while ring.len() > 3 {
+        let n = ring.len();
+        let mut ear = None;
+        for i in 0..n {
+            let ids = [ring[(i+n-1)%n], ring[i], ring[(i+1)%n]];
+            let [a, b, c] = ids.map(|id| points[id]);
+            if orientation(a, b, c) <= 0.0 { continue; }
+            if budget < n { return Err("contour trop complexe"); }
+            budget -= n;
+            if ring.iter().any(|&id| {
+                let p = points[id];
+                !ids.contains(&id) && orientation(a, b, p) >= 0.0
+                    && orientation(b, c, p) >= 0.0 && orientation(c, a, p) >= 0.0
+            }) { continue; }
+            ear = Some((i, ids));
+            break;
+        }
+        let (i, face) = ear.ok_or("contour impossible à trianguler")?;
+        faces.push(face);
+        ring.remove(i);
+    }
+    faces.push([ring[0], ring[1], ring[2]]);
+    Ok(faces)
+}
+
+fn extruder(hauteur: f64, mut points: Vec<Plan>) -> Result<Mesh, &'static str> {
+    if points.len() > 1 && points.first() == points.last() { points.pop(); }
+    let n = points.len();
+    if hauteur <= 0.0 || n < 3 { return Err("hauteur positive et trois points minimum"); }
+    let mut part = mesh(4*n-4)?;
+    contour(&mut points)?;
+    for z in [0.0, hauteur] {
+        part.vertices.extend(points.iter().map(|&[x, y]| [x, y, z]));
+    }
+    for i in 0..n {
+        let j = (i+1)%n;
+        part.faces.push([i, j, j+n]);
+        part.faces.push([i, j+n, i+n]);
+    }
+    for [a, b, c] in trianguler(&points)? {
+        part.faces.push([a, c, b]);
+        part.faces.push([a+n, b+n, c+n]);
+    }
+    Ok(part)
+}
+
+// @ ajour hauteur nombre_chemins (règle nombre_contours (nombre_points x y …) …) …
+// L'union des chemins est remplie en bandes verticales. Les colonnes partagées
+// conservent aussi les sommets intermédiaires, indispensables aux jonctions en T.
+fn ajour<'a>(hauteur: f64, mut tokens: impl Iterator<Item=&'a str>) -> Result<Mesh,&'static str> {
+    if hauteur<=0.0 { return Err("hauteur d’extrusion positive attendue"); }
+    let chemins = entier(tokens.next(),1)?;
+    if chemins>32 { return Err("32 chemins SVG maximum"); }
+    let mut parite = Vec::new();
+    let mut contours = 0;
+    let mut aretes = Vec::new();
+    let mut xs = Vec::new();
+    for g in 0..chemins {
+        parite.push(match tokens.next() {
+            Some("evenodd") => true, Some("nonzero") => false, _ => return Err("règle de remplissage incorrecte"),
+        });
+        let compte = entier(tokens.next(),1)?;
+        contours += compte;
+        if contours>64 { return Err("64 contours SVG maximum"); }
+        for _ in 0..compte {
+            let n = entier(tokens.next(),3)?;
+            if xs.len()+n>512 { return Err("512 points de profil SVG maximum"); }
+            let mut poly = Vec::with_capacity(n);
+            for _ in 0..n {
+                let x = nombre(tokens.next().ok_or("coordonnée SVG manquante")?)?;
+                let y = nombre(tokens.next().ok_or("coordonnée SVG manquante")?)?;
+                poly.push([x,y]);
+                xs.push(x);
+            }
+            // contour normalise l'orientation. Conserver le sens SVG pour nonzero.
+            let premier = poly[0];
+            contour(&mut poly)?;
+            if poly[0]!=premier { poly.reverse(); }
+            let precedent = aretes.len();
+            for i in 0..n {
+                let (a,b) = (poly[i],poly[(i+1)%n]);
+                if aretes[..precedent].iter()
+                    .any(|&(c,d,_)| croisement(a,b,c,d)) { return Err("contours SVG croisés ou tangents"); }
+                aretes.push((a,b,g));
+            }
+        }
+    }
+    if tokens.next().is_some() { return Err("données SVG surnuméraires"); }
+    xs.sort_by(f64::total_cmp);
+    xs.dedup();
+    let ordonnee = |a: Plan,b: Plan,x: f64| {
+        if x==a[0] { a[1] } else if x==b[0] { b[1] }
+        else { a[1]+(b[1]-a[1])*((x-a[0])/(b[0]-a[0])) }
+    };
+    let mut colonnes = Vec::new();
+    for &x in &xs {
+        let mut ys = Vec::new();
+        for &(a,b,_) in &aretes {
+            if a[0]==b[0] {
+                if a[0]==x { ys.extend([a[1],b[1]]); }
+            } else if a[0].min(b[0])<=x && x<=a[0].max(b[0]) { ys.push(ordonnee(a,b,x)); }
+        }
+        ys.sort_by(f64::total_cmp);
+        ys.dedup();
+        colonnes.push(ys);
+    }
+    let mut m = mesh(0)?;
+    let mut ids = std::collections::BTreeMap::new();
+    let mut bords = std::collections::BTreeMap::new();
+    for k in 0..xs.len()-1 {
+        let (x,u) = (xs[k],xs[k+1]);
+        let mut coupes = Vec::new();
+        for &(a,b,g) in &aretes {
+            if a[0].min(b[0])<=x && u<=a[0].max(b[0]) {
+                let (y,z) = (ordonnee(a,b,x),ordonnee(a,b,u));
+                coupes.push((y,z,g,if b[0]>a[0] {1_i32} else {-1}));
+            }
+        }
+        // Sans croisement entre colonnes, l'ordre à gauche puis à droite suffit.
+        coupes.sort_by(|a,b| a.0.partial_cmp(&b.0).unwrap().then(a.1.partial_cmp(&b.1).unwrap()));
+        let mut tours = vec![0_i32;chemins];
+        let mut bas = None;
+        for (y,z,g,sens) in coupes {
+            tours[g] += sens;
+            let plein = tours.iter().zip(&parite).any(|(&n,&pair)| if pair { n%2!=0 } else { n!=0 });
+            if plein && bas.is_none() { bas=Some((y,z)); }
+            if plein || bas.is_none() { continue; }
+            let (lo,ro) = bas.take().unwrap();
+            let mut cote = |c:usize, h:f64, haut:f64| -> Result<Vec<usize>,&'static str> {
+                let col = &colonnes[c];
+                let debut = col.partition_point(|&v| v<h);
+                let fin = col.partition_point(|&v| v<=haut);
+                if debut>=fin || col[debut]!=h || col[fin-1]!=haut { return Err("bande SVG dégénérée"); }
+                Ok((debut..fin).map(|j| *ids.entry((c,j)).or_insert_with(|| {
+                    let i = m.vertices.len();
+                    for altitude in [0.0,hauteur] { m.vertices.push([xs[c],col[j],altitude]); }
+                    i
+                })).collect())
+            };
+            let l = cote(k,lo,y)?;
+            let r = cote(k+1,ro,z)?;
+            let triangles = l.windows(2).map(|p| [p[0],r[0],p[1]])
+                .chain(r.windows(2).map(|p| [p[0],p[1],*l.last().unwrap()]));
+            for [a,b,c] in triangles {
+                if m.faces.len()>=60000 { return Err("décomposition du SVG trop complexe"); }
+                m.faces.extend([[a,c,b],[a+1,b+1,c+1]]);
+                for (i,j) in [(a,b),(b,c),(c,a)] {
+                    if bords.remove(&(j,i)).is_none() && bords.insert((i,j),()).is_some() {
+                        return Err("triangulation SVG incohérente");
+                    }
+                }
+            }
+        }
+        if bas.is_some() || tours.iter().any(|&n| n!=0) { return Err("bande SVG non fermée"); }
+    }
+    if m.faces.is_empty() || m.faces.len()+2*bords.len()>MAX_TRIANGLES { return Err("extrusion SVG vide ou trop complexe"); }
+    for ((a,b),()) in bords { m.faces.extend([[a,b,b+1],[a,b+1,a+1]]); }
+    Ok(m)
+}
+
+#[derive(Clone, Copy)]
+struct Anneau { debut: usize, pole: bool }
+
+fn relier(part: &mut Mesh, a: Anneau, b: Anneau, n: usize) {
+    for i in 0..n {
+        let j = (i+1)%n;
+        let a0 = a.debut + if a.pole { 0 } else { i };
+        let a1 = a.debut + if a.pole { 0 } else { j };
+        let b0 = b.debut + if b.pole { 0 } else { i };
+        let b1 = b.debut + if b.pole { 0 } else { j };
+        if !a.pole { part.faces.push([a0, a1, b1]); }
+        if !b.pole { part.faces.push([a0, b1, b0]); }
+    }
+}
+
+fn cercle(n: usize) -> Vec<Plan> {
+    (0..n).map(|i| {
+        let (sin, cos) = (std::f64::consts::TAU * i as f64 / n as f64).sin_cos();
+        [cos, sin]
+    }).collect()
+}
+
+fn sections(n: usize, profils: &[[f64; 5]]) -> Result<Mesh, &'static str> {
+    if profils.len() < 2 { return Err("deux sections minimum"); }
+    if profils.len() > MAX_TRIANGLES / (2*n) { return Err("200 000 triangles maximum"); }
+    if profils.windows(2).any(|p| p[0][2] >= p[1][2]) {
+        return Err("altitudes Z strictement croissantes");
+    }
+    if profils.iter().any(|p| p[3] <= 0.0 || p[4] <= 0.0) {
+        return Err("demi-axes strictement positifs");
+    }
+    let mut part = mesh(2*n*profils.len())?;
+    let rond = cercle(n);
+    let [x, y, z, _, _] = profils[0];
+    part.vertices.push([x, y, z]);
+    let mut precedent = Anneau { debut: 0, pole: true };
+    for &[x, y, z, rx, ry] in profils {
+        let suivant = Anneau { debut: part.vertices.len(), pole: false };
+        part.vertices.extend(rond.iter().map(|&[u, v]| [x+rx*u, y+ry*v, z]));
+        let ring = &part.vertices[suivant.debut..];
+        for i in 0..n {
+            let [ax, ay, _] = ring[i];
+            let [bx, by, _] = ring[(i+1)%n];
+            if orientation([x, y], [ax, ay], [bx, by]) <= 0.0 {
+                return Err("section dégénérée à la précision du maillage");
+            }
+        }
+        relier(&mut part, precedent, suivant, n);
+        precedent = suivant;
+    }
+    let sommet = Anneau { debut: part.vertices.len(), pole: true };
+    let [x, y, z, _, _] = profils[profils.len()-1];
+    part.vertices.push([x, y, z]);
+    relier(&mut part, precedent, sommet, n);
+    Ok(part)
+}
+
+fn tourner(n: usize, mut points: Vec<Plan>) -> Result<Mesh, &'static str> {
+    if points.len() < 2 { return Err("profil de deux points minimum"); }
+    let ferme = points.first() == points.last();
+    if ferme { points.pop(); }
+    let last = points.len()-1;
+    for (i, &[r, _]) in points.iter().enumerate() {
+        if r < 0.0 || r == 0.0 && (ferme || i != 0 && i != last) {
+            return Err("rayon négatif ou pôle hors d’une extrémité");
+        }
+    }
+    if !ferme {
+        if points[0][0] != 0.0 { points.insert(0, [0.0, points[0][1]]); }
+        let [r, z] = points[points.len()-1];
+        if r != 0.0 { points.push([0.0, z]); }
+    }
+    let positives = points.iter().filter(|p| p[0] > 0.0).count();
+    let mut part = mesh(2*n*positives)?;
+    contour(&mut points)?;
+    let rond = cercle(n);
+    let mut rings = Vec::with_capacity(points.len());
+    for [r, z] in points {
+        let pole = r == 0.0;
+        rings.push(Anneau { debut: part.vertices.len(), pole });
+        if pole { part.vertices.push([0.0, 0.0, z]); }
+        else { part.vertices.extend(rond.iter().map(|&[x, y]| [r*x, r*y, z])); }
+    }
+    for i in 0..rings.len() {
+        relier(&mut part, rings[i], rings[(i+1)%rings.len()], n);
+    }
+    Ok(part)
+}
+
+fn tube(radius: f64, n: usize, points: &[Point]) -> Result<Mesh, &'static str> {
+    if radius <= 0.0 || points.len() < 2 { return Err("rayon positif et deux points minimum"); }
+    let mut part = mesh(2*n*points.len())?;
+    let dir = points.windows(2).map(|pair| unitaire(difference(pair[1], pair[0])))
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut tangentes = vec![dir[0]];
+    for pair in dir.windows(2) {
+        let [a, b, c] = pair[0];
+        let [x, y, z] = pair[1];
+        if scalaire(pair[0], pair[1]) <= -1.0+1e-12 {
+            return Err("demi-tour dans le trajet");
+        }
+        tangentes.push(unitaire([a+x, b+y, c+z])?);
+    }
+    tangentes.push(dir[dir.len()-1]);
+    for (i, &d) in dir.iter().enumerate() {
+        // Les anneaux successifs doivent rester séparés le long de leur segment.
+        let a = produit(tangentes[i], d);
+        let b = produit(tangentes[i+1], d);
+        let span = radius*(scalaire(a, a).sqrt()+scalaire(b, b).sqrt());
+        let delta = difference(points[i+1], points[i]);
+        if span >= scalaire(delta, delta).sqrt() { return Err("rayon trop grand dans un virage"); }
+    }
+    let t = tangentes[0];
+    let mut axe = 0;
+    for k in 1..3 { if t[k].abs() < t[axe].abs() { axe = k; } }
+    let mut seed = [0.0; 3];
+    seed[axe] = 1.0;
+    let mut normal = unitaire(produit(seed, t))?;
+    let rond = cercle(n);
+    part.vertices.push(points[0]);
+    let mut prev = Anneau { debut: 0, pole: true };
+    for (i, (&p, &t)) in points.iter().zip(&tangentes).enumerate() {
+        if i > 0 {
+            // Rotation minimale de Rodrigues entre les tangentes.
+            let u = tangentes[i-1];
+            let k = produit(u, t);
+            let v = produit(k, normal);
+            let w = produit(k, v);
+            let f = 1.0 + scalaire(u, t);
+            let [x, y, z] = normal;
+            normal = unitaire([x+v[0]+w[0]/f, y+v[1]+w[1]/f, z+v[2]+w[2]/f])?;
+        }
+        let b = produit(t, normal);
+        let next = Anneau { debut: part.vertices.len(), pole: false };
+        for &[x, y] in &rond {
+            let mut vertex = p;
+            for k in 0..3 { vertex[k] += radius*(x*normal[k]+y*b[k]); }
+            part.vertices.push(vertex);
+        }
+        relier(&mut part, prev, next, n);
+        prev = next;
+    }
+    let end = Anneau { debut: part.vertices.len(), pole: true };
+    part.vertices.push(points[points.len()-1]);
+    relier(&mut part, prev, end, n);
+    Ok(part)
+}
+
+fn bezier(radius: f64, n: usize, pas: usize, points: &[Point]) -> Result<Mesh, &'static str> {
+    if points.len() < 4 || (points.len()-1)%3 != 0 { return Err("3n+1 points de contrôle attendus"); }
+    let count = (points.len()-1)/3*pas+1;
+    if count > MAX_TRIANGLES/(2*n) { return Err("200 000 triangles maximum"); }
+    let mut trajet = Vec::with_capacity(count);
+    trajet.push(points[0]);
+    for i in (0..points.len()-1).step_by(3) {
+        for j in 1..=pas {
+            let t = j as f64 / pas as f64;
+            let u = 1.0-t;
+            let mut p = [0.0; 3];
+            for k in 0..3 {
+                p[k] = u*u*u*points[i][k] + 3.0*u*u*t*points[i+1][k]
+                    + 3.0*u*t*t*points[i+2][k] + t*t*t*points[i+3][k];
+            }
+            trajet.push(p);
+        }
+    }
+    tube(radius, n, &trajet)
+}
+
+fn vis(n: usize, tours: usize, avance: f64, mut section: Vec<Plan>) -> Result<Mesh, &'static str> {
+    if section.len() > 1 && section.first() == section.last() { section.pop(); }
+    let m = section.len();
+    if m < 3 || tours > MAX_TRIANGLES / (2*n) || n*tours > (MAX_TRIANGLES/2 + 2)/m - 1 {
+        return Err("section incomplète ou limite de 200 000 triangles");
+    }
+    let mut bas = section[0][1];
+    let mut haut = bas;
+    for &[r,z] in &section {
+        if r <= 0.0 { return Err("le profil de vis doit rester hors de l’axe"); }
+        bas = bas.min(z);
+        haut = haut.max(z);
+    }
+    if avance.abs() <= haut-bas || avance.abs()*tours as f64 > 10000.0 {
+        return Err("pas insuffisant pour la section ou longueur excessive");
+    }
+    contour(&mut section)?;
+    let dernier = n*tours*m;
+    let mut part = mesh(2*dernier+2*(m-2))?;
+    let directions = cercle(n);
+    for i in 0..=n*tours {
+        let [x,y] = directions[i%n];
+        let dz = avance*(i as f64/n as f64);
+        for &[r,z] in &section { part.vertices.push([r*x, r*y, z+dz]); }
+        if i > 0 {
+            for j in 0..m {
+                let a = (i-1)*m+j;
+                let b = (i-1)*m+(j+1)%m;
+                part.faces.push([a,a+m,b+m]);
+                part.faces.push([a,b+m,b]);
+            }
+        }
+    }
+    for [a,b,c] in trianguler(&section)? {
+        part.faces.push([a,b,c]);
+        part.faces.push([dernier+a,dernier+c,dernier+b]);
+    }
+    Ok(part)
+}
+
+fn grille(nx: usize, ny: usize, x: f64, y: f64) -> Result<Mesh, &'static str> {
+    if x <= 0.0 || y <= 0.0 || ny-1 > MAX_TRIANGLES / (2*(nx-1)) {
+        return Err("dimensions de grille ou nombre de triangles incorrects");
+    }
+    let mut part = mesh(2*(nx-1)*(ny-1))?;
+    for j in 0..ny {
+        for i in 0..nx {
+            part.vertices.push([x*(i as f64/(nx-1) as f64-0.5), y*(j as f64/(ny-1) as f64-0.5), 0.0]);
+            if i > 0 && j > 0 {
+                let a = j*nx+i;
+                part.faces.push([a-nx-1,a-nx,a]);
+                part.faces.push([a-nx-1,a,a-1]);
+            }
+        }
+    }
+    Ok(part)
+}
+
+fn ico(r: f64, niveau: usize) -> Result<Mesh, &'static str> {
+    if r <= 0.0 || niveau > 7 { return Err("rayon positif et niveau de 1 à 7 attendus"); }
+    let h = (1.0+5.0f64.sqrt())/2.0;
+    let mut part = mesh(20)?;
+    for p in [[-1.0,h,0.0],[1.0,h,0.0],[-1.0,-h,0.0],[1.0,-h,0.0],
+        [0.0,-1.0,h],[0.0,1.0,h],[0.0,-1.0,-h],[0.0,1.0,-h],
+        [h,0.0,-1.0],[h,0.0,1.0],[-h,0.0,-1.0],[-h,0.0,1.0]] {
+        part.vertices.push(unitaire(p)?);
+    }
+    part.faces = vec![[0,11,5],[0,5,1],[0,1,7],[0,7,10],[0,10,11],[1,5,9],[5,11,4],
+        [11,10,2],[10,7,6],[7,1,8],[3,9,4],[3,4,2],[3,2,6],[3,6,8],[3,8,9],
+        [4,9,5],[2,4,11],[6,2,10],[8,6,7],[9,8,1]];
+    for _ in 1..niveau {
+        let mut nouveaux = Vec::with_capacity(4*part.faces.len());
+        let mut milieux = std::collections::BTreeMap::new();
+        for &[a,b,c] in &part.faces {
+            let mut ids = [0; 3];
+            for (i,(x,y)) in [(a,b),(b,c),(c,a)].into_iter().enumerate() {
+                let cle = (x.min(y), x.max(y));
+                if let Some(&v) = milieux.get(&cle) { ids[i] = v; }
+                else {
+                    let u = part.vertices[x];
+                    let v = part.vertices[y];
+                    ids[i] = part.vertices.len();
+                    part.vertices.push(unitaire([u[0]+v[0],u[1]+v[1],u[2]+v[2]])?);
+                    milieux.insert(cle, ids[i]);
+                }
+            }
+            let [x,y,z] = ids;
+            nouveaux.extend([[a,x,z],[b,y,x],[c,z,y],[x,y,z]]);
+        }
+        part.faces = nouveaux;
+    }
+    for p in &mut part.vertices { for v in p { *v *= r; } }
+    Ok(part)
+}
+
+// Denture droite à développante de cercle. Axe Z, dent centrée sur +X.
+fn pignon(dents: usize, module: f64, largeur: f64, alesage: f64, pas: usize) -> Result<Mesh, &'static str> {
+    if !(18..=256).contains(&dents) || !(1..=12).contains(&pas) {
+        return Err("18 à 256 dents et 1 à 12 segments par flanc attendus");
+    }
+    let primitif = module * dents as f64 / 2.0;
+    let pied = primitif - 1.25 * module;
+    let tete = primitif + module;
+    if module <= 0.0 || largeur <= 0.0 || alesage <= 0.0 || alesage >= pied || tete > 10000.0 {
+        return Err("dimensions du pignon invalides ou alésage trop large");
+    }
+    let pression = 20.0_f64.to_radians();
+    let base = primitif * pression.cos();
+    let periode = std::f64::consts::TAU / dents as f64;
+    let demi = periode / 4.0 + pression.tan() - pression;
+    let n = dents * 2 * (pas + 1);
+    let mut m = mesh(8*n)?;
+    for i in 0..dents {
+        for j in 0..2*(pas+1) {
+            let k = if j <= pas { j } else { 2*pas + 1 - j };
+            // shortcut: raccord droit au pied. Ajouter un congé pour des plans de fabrication.
+            let debut = pied.max(base);
+            let rayon = if k == 0 { pied } else { debut + (tete-debut) * k as f64 / pas as f64 };
+            let a = (base / rayon).min(1.0).acos();
+            let delta = demi - (a.tan()-a);
+            let angle = periode*i as f64 + if j <= pas { -delta } else { delta };
+            let (y,x) = angle.sin_cos();
+            let z = largeur / 2.0;
+            m.vertices.push([rayon*x, rayon*y, -z]);
+            m.vertices.push([rayon*x, rayon*y, z]);
+            m.vertices.push([alesage*x, alesage*y, z]);
+            m.vertices.push([alesage*x, alesage*y, -z]);
+        }
+    }
+    for i in 0..n {
+        let u = 4*i;
+        let v = 4*((i+1)%n);
+        for j in 0..4 {
+            let k = (j+1)%4;
+            m.faces.push([u+j,v+j,v+k]);
+            m.faces.push([u+j,v+k,u+k]);
+        }
+    }
+    Ok(m)
+}
+
+fn construire_ligne(line: &str) -> Result<Mesh, &'static str> {
+    let mut tokens = line.split_whitespace();
+    if tokens.next() != Some("@") { return Err("opération @ attendue"); }
+    let forme = tokens.next().ok_or("forme manquante")?;
+    let parametre = tokens.next().ok_or("paramètre manquant")?;
+    let (dimension, segments, pas) = match forme {
+        "ajour" => return ajour(nombre(parametre)?,tokens),
+        "pignon" => {
+            let dents = entier(Some(parametre), 1)?;
+            let module = nombre(tokens.next().ok_or("module manquant")?)?;
+            let largeur = nombre(tokens.next().ok_or("largeur manquante")?)?;
+            let alesage = nombre(tokens.next().ok_or("rayon de l’alésage manquant")?)?;
+            let pas = entier(tokens.next(), 1)?;
+            if tokens.next().is_some() { return Err("cinq paramètres attendus"); }
+            return pignon(dents, module, largeur, alesage, pas);
+        }
+        "vis" => {
+            let n = entier(Some(parametre), 3)?;
+            let tours = entier(tokens.next(), 1)?;
+            let avance = nombre(tokens.next().ok_or("pas de vis manquant")?)?;
+            return vis(n, tours, avance, points(tokens)?);
+        }
+        "sections" => {
+            let n = entier(Some(parametre), 3)?;
+            return sections(n, &points(tokens)?);
+        }
+        "ico" => {
+            let niveau = entier(tokens.next(), 1)?;
+            if tokens.next().is_some() { return Err("rayon et niveau uniquement"); }
+            return ico(nombre(parametre)?, niveau);
+        }
+        "grille" => {
+            let nx = entier(Some(parametre), 2)?;
+            let ny = entier(tokens.next(), 2)?;
+            let x = nombre(tokens.next().ok_or("largeur manquante")?)?;
+            let y = nombre(tokens.next().ok_or("profondeur manquante")?)?;
+            if tokens.next().is_some() { return Err("quatre paramètres attendus"); }
+            return grille(nx, ny, x, y);
+        }
+        "tour" => (0.0, entier(Some(parametre), 3)?, 0),
+        "extrude" => (nombre(parametre)?, 0, 0),
+        "tube" | "bezier" => {
+            let segments = entier(tokens.next(), 3)?;
+            let pas = if forme == "bezier" { entier(tokens.next(), 2)? } else { 0 };
+            (nombre(parametre)?, segments, pas)
+        }
+        _ => return Err("forme inconnue : tour, vis, sections, extrude, ajour, tube, bezier, ico, pignon ou grille"),
+    };
+    match forme {
+        "tour" => tourner(segments, points(tokens)?),
+        "extrude" => extruder(dimension, points(tokens)?),
+        "tube" => tube(dimension, segments, &points(tokens)?),
+        _ => bezier(dimension, segments, pas, &points(tokens)?),
+    }
+}
+
+pub fn construire(text: &str, _cells: u8) -> Result<Mesh, String> {
+    if text.len() > 16384 { return Err("recette limitée à 16 Kio".to_owned()); }
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let mut lines = text.lines().enumerate()
+        .map(|(i, line)| (i+1, line.split('#').next().unwrap().trim()))
+        .filter(|&(_, line)| !line.is_empty());
+    let (i, line) = lines.next().ok_or("recette vide")?;
+    if let Some((j, _)) = lines.next() { return Err(format!("ligne {j} : une seule commande @ par objet")); }
+    let part = construire_ligne(line).map_err(|e| format!("ligne {i} : {e}"))?;
+    let origin = part.vertices[0];
+    let mut volume = 0.0;
+    for &[a, b, c] in &part.faces {
+        let [p, q, r] = [part.vertices[a], part.vertices[b], part.vertices[c]];
+        let cross = produit(difference(q, p), difference(r, p));
+        if !(scalaire(cross, cross) > 0.0) { return Err(format!("ligne {i} : triangle dégénéré")); }
+        volume += scalaire(difference(p, origin), cross);
+    }
+    if line.split_whitespace().nth(1) != Some("grille") && !(volume.is_finite() && volume > 0.0) {
+        return Err(format!("ligne {i} : volume dégénéré"));
+    }
+    Ok(part)
+}

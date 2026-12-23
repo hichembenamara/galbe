@@ -1,0 +1,31 @@
+{
+  "action":"construire",
+  "etapes":[
+    {"action":"fabriquer","nom":"Bassin","recette":"@ grille 89 89 96 96"},
+    {"action":"regler","objet":1,"rgb":[7,105,125],"metal":0.52,"rough":0.34},
+    {"action":"fabriquer","nom":"Goutte","recette":"@ tour 48 0 -6 1.55 -5.8 3 -5.2 4.24 -4.24 5.2 -3 5.8 -1.55 6 0 5.8 1.55 5.2 3 4.24 4.24 3 5.2 1.55 5.8 0 6"},
+    {"action":"regler","objet":2,"rgb":[252,177,70],"metal":0.72,"rough":0.23,"p":[-14,8,6]},
+    {"action":"champ","objet":1,"nom":"Amorti","source":{"type":"point","centre":[-14,8,0]},"plage":[78,8],"profil":"lisse"},
+    {"action":"champ","objet":1,"nom":"Phase1","source":{"type":"surface","objet":2,"signee":true},"plage":[2.7083333333333335,67.70833333333333],"profil":"onde","cycles":6,"masque":"Amorti"},
+    {"action":"champ","objet":1,"nom":"Phase2","source":{"type":"surface","objet":2,"signee":true},"plage":[5.416666666666667,70.41666666666667],"profil":"onde","cycles":6,"masque":"Amorti"},
+    {"action":"champ","objet":1,"nom":"Phase3","source":{"type":"surface","objet":2,"signee":true},"plage":[8.125,73.125],"profil":"onde","cycles":6,"masque":"Amorti"},
+    {"action":"champ","objet":1,"nom":"Relief","source":{"type":"surface","objet":2,"signee":true},"plage":[0,65],"profil":"onde","cycles":6,"masque":"Amorti","amplitude":4.2,"selection":{"nom":"Cretes","seuil":0.6},"attendu":1282},
+    {"action":"champ","objet":1,"nom":"Pente","source":{"type":"normale","direction":[0.6,0.2,1]},"plage":[0.97,0.1]},
+    {"action":"fabriquer","nom":"Socle","recette":"@ extrude 5 -51 -47 -47 -51 47 -51 51 -47 51 47 47 51 -47 51 -51 47\n! deplacer 0 0 -5.12"},
+    {"action":"regler","objet":3,"rgb":[10,28,47],"metal":0.47,"rough":0.29},
+    {"action":"fabriquer","nom":"Filets en long","recette":"@ extrude 1.8 -49 -47 -48 -47 -48 47 -49 47\n! ligne 2 97 0 0"},
+    {"action":"regler","objet":4,"rgb":[252,177,70],"metal":0.72,"rough":0.25},
+    {"action":"fabriquer","nom":"Filets en travers","recette":"@ extrude 1.8 -47 -49 47 -49 47 -48 -47 -48\n! ligne 2 0 97 0"},
+    {"action":"regler","objet":5,"rgb":[252,177,70],"metal":0.72,"rough":0.25},
+    {"action":"fabriquer","nom":"Rivets","recette":"@ tour 24 0 -.3 1.2 -.3 1.2 1.6 .8 1.94 0 2.14\n! deplacer -47.9 -47.9 0\n! ligne 2 95.8 0 0\n! ligne 2 0 95.8 0"},
+    {"action":"regler","objet":6,"rgb":[252,177,70],"metal":0.79,"rough":0.27},
+    {"action":"fabriquer","nom":"Signature","recette":"@ extrude .32 -4 -.25 4 -.25 4 .25 -4 .25\n! tourner 0 0 45\n! deplacer 37 -42.5 0\n! ligne 3 2.75 0 0"},
+    {"action":"regler","objet":7,"rgb":[252,177,70],"metal":0.72,"rough":0.24},
+    {"action":"forme","objet":1,"nom":"Vague 0","tous":true,"delta":[0,0,-4.2],"influence":"Relief"},
+    {"action":"forme","objet":1,"nom":"Vague 1","tous":true,"delta":[0,0,4.2],"influence":"Phase1"},
+    {"action":"forme","objet":1,"nom":"Vague 2","tous":true,"delta":[0,0,4.2],"influence":"Phase2"},
+    {"action":"forme","objet":1,"nom":"Vague 3","tous":true,"delta":[0,0,4.2],"influence":"Phase3"},
+    {"action":"mixer","objet":1,"actions":[{"nom":"Remous","duree":2,"pistes":[{"canal":"forme.0","cles":[{"t":0,"v":0,"mode":"lineaire"},{"t":0.5,"v":1,"mode":"lineaire"},{"t":1,"v":1,"mode":"lineaire"},{"t":1.5,"v":1,"mode":"lineaire"},{"t":2,"v":0,"mode":"lineaire"}]},{"canal":"forme.1","cles":[{"t":0,"v":0,"mode":"lineaire"},{"t":0.5,"v":1,"mode":"lineaire"},{"t":1,"v":0,"mode":"lineaire"},{"t":1.5,"v":0,"mode":"lineaire"},{"t":2,"v":0,"mode":"lineaire"}]},{"canal":"forme.2","cles":[{"t":0,"v":0,"mode":"lineaire"},{"t":0.5,"v":0,"mode":"lineaire"},{"t":1,"v":1,"mode":"lineaire"},{"t":1.5,"v":0,"mode":"lineaire"},{"t":2,"v":0,"mode":"lineaire"}]},{"canal":"forme.3","cles":[{"t":0,"v":0,"mode":"lineaire"},{"t":0.5,"v":0,"mode":"lineaire"},{"t":1,"v":0,"mode":"lineaire"},{"t":1.5,"v":1,"mode":"lineaire"},{"t":2,"v":0,"mode":"lineaire"}]}]}],"bandes":[{"action":"Remous","debut":0,"duree":2}]},
+    {"action":"plateau","plateau":{"camera":{"nom":"Ondes","position":[99,-128,130],"cible":[1,-4,0],"focale":40,"capteur":36,"roulis":0},"lumieres":[{"type":"soleil","nom":"Matin","position":[-92,-110,125],"cible":[0,0,0],"rgb":[255,232,195],"intensite":1380},{"type":"soleil","nom":"Retour","position":[100,118,123],"cible":[0,0,0],"rgb":[155,211,255],"intensite":740}],"environnement":{"rgb":[52,79,107],"intensite":0.6,"sol":true}}}
+  ]
+}

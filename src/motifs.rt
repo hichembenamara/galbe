@@ -1,0 +1,139 @@
+#![dialect(Rust)]
+
+fn entier(x: f64, min: f64, max: f64) -> bool {
+    x >= min && x <= max && x.fract() == 0.0
+}
+
+fn verifier(largeur: usize, hauteur: usize, programme: &[f64]) -> Result<(), String> {
+    if !(2..=1024).contains(&largeur) || !(2..=1024).contains(&hauteur) {
+        return Err("dimensions attendues entre 2 et 1024".into());
+    }
+    if programme.len() % 12 != 0 || !(24..=65*12).contains(&programme.len()) {
+        return Err("de 1 à 64 nœuds et une sortie de 12 nombres chacun attendus".into());
+    }
+    let n = programme.len()/12 - 1;
+    if largeur*hauteur*(n+3) > 8_000_000 {
+        return Err("budget de cuisson dépassé".into());
+    }
+    for (i,p) in programme.chunks_exact(12).enumerate() {
+        let indice = |x| entier(x,0.0,i as f64 - 1.0);
+        let unite = |x: f64| (0.0..=1.0).contains(&x);
+        let valide = p.iter().all(|x| x.is_finite()) && entier(p[0],0.0,8.0)
+            && ((p[0] == 8.0) == (i == n));
+        if !valide { return Err(format!("enregistrement ou opcode invalide au nœud {i}")); }
+        let (longueur, ok) = match p[0] as u8 {
+            0 => (2, unite(p[1])),
+            1 | 2 => (3, entier(p[1],1.0,128.0) && entier(p[2],0.0,u32::MAX as f64)),
+            3 => (6, entier(p[1],-128.0,128.0) && entier(p[2],-128.0,128.0)
+                && p[3].abs() <= 16.0 && indice(p[4]) && p[5].abs() <= 16.0),
+            4 => (4, indice(p[1]) && indice(p[2]) && indice(p[3])),
+            5 | 7 => (3, indice(p[1]) && indice(p[2])),
+            6 => (4, indice(p[1]) && unite(p[2]) && unite(p[3]) && p[2] != p[3]),
+            8 => (11, indice(p[1]) && indice(p[2]) && indice(p[3])
+                && (0.0..=8.0).contains(&p[4]) && p[5..11].iter().all(|&x| entier(x,0.0,255.0))),
+            _ => unreachable!(),
+        };
+        if !ok || p[longueur..].iter().any(|&x| x != 0.0) {
+            return Err(format!("paramètre invalide au nœud {i}"));
+        }
+    }
+    Ok(())
+}
+
+fn alea(x: i32, y: i32, periode: i32, graine: u32) -> f64 {
+    let a = x.rem_euclid(periode) as u32;
+    let b = y.rem_euclid(periode) as u32;
+    let mut h = graine ^ a.wrapping_mul(0x9e3779b1) ^ b.wrapping_mul(0x85ebca77);
+    h = (h ^ (h >> 16)).wrapping_mul(0x7feb352d);
+    h = (h ^ (h >> 15)).wrapping_mul(0x846ca68b);
+    (h ^ (h >> 16)) as f64 / 4294967296.0
+}
+
+fn meler(a: f64, b: f64, t: f64) -> f64 { a + t*(b-a) }
+
+fn champ(op: u8, periode: i32, graine: u32, u: f64, v: f64) -> f64 {
+    let (x,y) = (u*periode as f64,v*periode as f64);
+    let (ix,iy) = (x.floor() as i32,y.floor() as i32);
+    let (fx,fy) = (x-ix as f64,y-iy as f64);
+    let valeur = |dx,dy,g| alea(ix+dx,iy+dy,periode,g);
+    if op == 1 {
+        let lisser = |t: f64| t*t*(3.0-2.0*t);
+        let ligne = |dy| meler(valeur(0,dy,graine),valeur(1,dy,graine),lisser(fx));
+        return meler(ligne(0),ligne(1),lisser(fy));
+    }
+    // Une cellule plus éloignée ne peut améliorer la distance déjà plafonnée à un.
+    let mut carre = 1.0_f64;
+    for dy in -1..=1 {
+        for dx in -1..=1 {
+            let px = dx as f64 + valeur(dx,dy,graine) - fx;
+            let py = dy as f64 + valeur(dx,dy,graine ^ 0xa511e9b3) - fy;
+            carre = carre.min(px*px + py*py);
+        }
+    }
+    carre.sqrt()
+}
+
+fn onde(t: f64) -> f64 {
+    // Réduire au premier quadrant préserve les zéros exacts aux demi-tours.
+    let t = t.rem_euclid(1.0);
+    let (demi,signe) = if t < 0.5 { (t,1.0) } else { (t-0.5,-1.0) };
+    0.5 + 0.5*signe*(std::f64::consts::TAU*demi.min(0.5-demi)).sin()
+}
+
+fn lineaire(octet: f64) -> f64 {
+    let s = octet/255.0;
+    if s <= 0.04045 { s/12.92 } else { ((s+0.055)/1.055).powf(2.4) }
+}
+
+pub fn cuire(largeur: usize, hauteur: usize, programme: &[f64]) -> Result<Vec<u8>,String> {
+    verifier(largeur,hauteur,programme)?;
+    let (noeuds, sortie) = programme.split_at(programme.len()-12);
+    let debut: [f64;3] = std::array::from_fn(|k| lineaire(sortie[5+k]));
+    let fin: [f64;3] = std::array::from_fn(|k| lineaire(sortie[8+k]));
+    // Comparer aux demi-octets décodés donne l'arrondi sRGB sans puissance par pixel.
+    let seuils: [f64;255] = std::array::from_fn(|k| lineaire(k as f64+0.5));
+    let pixels = largeur*hauteur;
+    let mut cartes = vec![0;9*pixels];
+    let mut relief = vec![0.0;pixels];
+    let mut valeurs = [0.0;64];
+    for y in 0..hauteur {
+        let v = 1.0-(y as f64+0.5)/hauteur as f64;
+        for x in 0..largeur {
+            let u = (x as f64+0.5)/largeur as f64;
+            for (i,p) in noeuds.chunks_exact(12).enumerate() {
+                let op = p[0] as u8;
+                let lire = |k: usize| valeurs[p[k] as usize];
+                valeurs[i] = match op {
+                    0 => p[1],
+                    1 | 2 => champ(op,p[1] as i32,p[2] as u32,u,v),
+                    3 => onde(u*p[1]+v*p[2]+p[3]+lire(4)*p[5]),
+                    4 => meler(lire(1),lire(2),lire(3)),
+                    5 => lire(1)*lire(2),
+                    6 => ((lire(1)-p[2])/(p[3]-p[2])).clamp(0.0,1.0),
+                    7 => (lire(1)+lire(2)).min(1.0),
+                    _ => unreachable!(),
+                };
+            }
+            let i = y*largeur+x;
+            let couleur = valeurs[sortie[1] as usize];
+            for k in 0..3 {
+                let c = meler(debut[k],fin[k],couleur);
+                cartes[3*i+k] = seuils.partition_point(|&s| s <= c) as u8;
+            }
+            let r = (255.0*valeurs[sortie[2] as usize]).round() as u8;
+            cartes[3*(pixels+i)..3*(pixels+i)+3].copy_from_slice(&[255,r,255]);
+            relief[i] = valeurs[sortie[3] as usize];
+        }
+    }
+    for y in 0..hauteur {
+        for x in 0..largeur {
+            let dx = (relief[y*largeur+(x+1)%largeur]-relief[y*largeur+(x+largeur-1)%largeur])*0.5;
+            let dy = (relief[((y+hauteur-1)%hauteur)*largeur+x]-relief[((y+1)%hauteur)*largeur+x])*0.5;
+            let n = [-sortie[4]*dx,-sortie[4]*dy,1.0];
+            let norme = (n[0]*n[0]+n[1]*n[1]+1.0).sqrt();
+            let j = 3*(2*pixels+y*largeur+x);
+            for k in 0..3 { cartes[j+k] = (127.5*(1.0+n[k]/norme)).round() as u8; }
+        }
+    }
+    Ok(cartes)
+}

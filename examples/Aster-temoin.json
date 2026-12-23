@@ -1,0 +1,8 @@
+{
+  "action": "deplacer",
+  "objet": 19,
+  "mode": "sommets",
+  "zone": {"min": [-0.6, -0.175, 3], "max": [0.6, 0.175, 3]},
+  "attendu": 4,
+  "delta": [0, 0, 2]
+}

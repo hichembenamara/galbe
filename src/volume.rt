@@ -1,0 +1,240 @@
+#![dialect(Rust)]
+
+use crate::mesh::{Mesh, polygonize};
+use crate::maillage::{Point, bornes, sub, dot, normal, verifier};
+use crate::proximite::Surface;
+
+const LIMITE: &str = "budget de recherche sur les triangles dépassé";
+
+// Le minimum/maximum de distances signées reste 1-lipschitz. Loin des zéros,
+// un pavé de signe constant ne participe à aucune interpolation du mailleur.
+fn echantillonner(n: usize, low: Point, pas: f64, distance: &dyn Fn(Point)->f64) -> Result<Vec<f64>,String> {
+    let mut field = vec![0.0;n*n*n];
+    let mut blocs = vec![([0usize;3],[n;3])];
+    while let Some((debut,fin)) = blocs.pop() {
+        let largeur = fin[0]-debut[0];
+        let mut constant = None;
+        if largeur>=4 {
+            let milieu: Point = std::array::from_fn(|k| (fin[k]+debut[k]-1) as f64 * 0.5);
+            let d = distance(std::array::from_fn(|k| low[k]+pas*milieu[k]));
+            if !d.is_finite() { return Err(LIMITE.into()); }
+            let rayon: Point = std::array::from_fn(|k| (fin[k]-debut[k]-1) as f64 * 0.5);
+            if d.abs()>(dot(rayon,rayon).sqrt()+1.1)*pas {
+                constant = Some(d);
+            } else {
+                for coin in 0..8 {
+                    let mut a = debut;
+                    let mut b = fin;
+                    for k in 0..3 {
+                        let m = (a[k]+b[k])/2;
+                        if coin&(1<<k)==0 { b[k]=m; } else { a[k]=m; }
+                    }
+                    blocs.push((a,b));
+                }
+                continue;
+            }
+        }
+        for z in debut[2]..fin[2] {
+            for y in debut[1]..fin[1] {
+                for x in debut[0]..fin[0] {
+                    let d = constant.unwrap_or_else(|| distance(
+                        [low[0]+x as f64*pas,low[1]+y as f64*pas,low[2]+z as f64*pas]));
+                    if !d.is_finite() { return Err(LIMITE.into()); }
+                    field[x+n*(y+n*z)] = d;
+                }
+            }
+        }
+    }
+    // Borner aussi le repli en six tétraèdres avant d'allouer les faces de travail.
+    let anneau = [1,1+n,n,n+n*n,n*n,1+n*n,1];
+    let mut triangles = 0;
+    for z in 0..n-1 {
+        for y in 0..n-1 {
+            for x in 0..n-1 {
+                let i = x+n*(y+n*z);
+                let commun = (field[i]<0.0) as usize + (field[i+1+n+n*n]<0.0) as usize;
+                for k in 0..6 {
+                    let nb = commun+(field[i+anneau[k]]<0.0) as usize+(field[i+anneau[k+1]]<0.0) as usize;
+                    triangles += [0,1,2,1,0][nb];
+                }
+            }
+        }
+    }
+    if triangles>600000 { return Err("trop de triangles intermédiaires, diminuer le détail".into()); }
+    Ok(field)
+}
+
+fn grille(a: &Mesh, b: Option<&Mesh>, op: &str, detail: f64) -> Result<(Mesh,f64),String> {
+    if !(12.0..=96.0).contains(&detail) || detail.fract()!=0.0 {
+        return Err("détail entier de 12 à 96 attendu".into());
+    }
+    let [mut bas,mut haut] = bornes(a);
+    if let Some(autre) = b {
+        let [lo,hi] = bornes(autre);
+        if (0..3).any(|k| haut[k]<lo[k] || hi[k]<bas[k]) {
+            if op=="intersection" { return Err("intersection vide".into()); }
+            let mut m = Mesh { vertices:a.vertices.clone(),faces:a.faces.clone() };
+            if op=="union" {
+                let debut = m.vertices.len();
+                m.vertices.extend_from_slice(&autre.vertices);
+                m.faces.extend(autre.faces.iter().map(|f| f.map(|i| i+debut)));
+            }
+            return Ok((m,0.0));
+        }
+        for k in 0..3 {
+            if op=="union" {
+                bas[k] = bas[k].min(lo[k]);
+                haut[k] = haut[k].max(hi[k]);
+            } else if op=="intersection" {
+                bas[k] = bas[k].max(lo[k]);
+                haut[k] = haut[k].min(hi[k]);
+                if haut[k]<=bas[k] { return Err("intersection vide".into()); }
+            }
+        }
+    }
+    let taille = sub(haut,bas);
+    let pas = taille[0].max(taille[1]).max(taille[2])/(detail-2.5);
+    if pas<0.00001 { return Err("maillage trop petit pour la grille".into()); }
+    let low = std::array::from_fn(|k| (haut[k]+bas[k]-pas*detail)/2.0);
+    let n = crate::points(detail as u8);
+    let premier = Surface::new(a);
+    let second = b.map(Surface::new);
+    let distance = |p:Point| {
+        let d = premier.distance(p);
+        if let Some(s) = &second {
+            let e = s.distance(p);
+            if !d.is_finite() || !e.is_finite() { return f64::NAN; }
+            match op { "union"=>d.min(e), "difference"=>d.max(-e), _=>d.max(e) }
+        } else { d }
+    };
+    let field = echantillonner(n,low,pas,&distance)?;
+    let result = polygonize(n,low,pas,&field,[bas,haut],&distance);
+    if premier.sature() || second.as_ref().is_some_and(|s| s.sature()) { return Err(LIMITE.into()); }
+    if result.faces.is_empty() { return Err("résultat vide ou plus fin que la grille".into()); }
+    Ok((result,pas))
+}
+
+fn projeter(a: &Mesh, b: &Mesh, force: f64, lissage: f64, iterations: f64) -> Result<Mesh,String> {
+    if !(force>0.0 && force<=1.0) || !(0.0..=1.0).contains(&lissage) ||
+       !(1.0..=12.0).contains(&iterations) || iterations.fract()!=0.0 {
+        return Err("projection : force dans ]0,1], lissage dans [0,1], 1 à 12 passes".into());
+    }
+    let surface = Surface::new(b);
+    let mut v = a.vertices.clone();
+    let mut liens = vec![Vec::new();v.len()];
+    if lissage>0.0 {
+        for f in &a.faces {
+            for k in 0..3 {
+                let (i,j) = (f[k],f[(k+1)%3]);
+                liens[i].push(j);
+                liens[j].push(i);
+            }
+        }
+        for l in &mut liens { l.sort_unstable(); l.dedup(); }
+    }
+    for _ in 0..iterations as usize {
+        let mut suite = Vec::with_capacity(v.len());
+        for (i,&p) in v.iter().enumerate() {
+            let mut q = p;
+            if lissage>0.0 {
+                for k in 0..3 {
+                    let centre = liens[i].iter().map(|&j| v[j][k]).sum::<f64>()/(liens[i].len() as f64);
+                    q[k] += lissage*(centre-p[k]);
+                }
+            }
+            let cible = surface.proche(q);
+            if surface.sature() { return Err(LIMITE.into()); }
+            suite.push(std::array::from_fn(|k| p[k]+force*(cible[k]-p[k])));
+        }
+        for &[i,j,k] in &a.faces {
+            let n = normal(suite[i],suite[j],suite[k]);
+            if dot(n,normal(v[i],v[j],v[k]))<=0.0 || dot(n,normal(a.vertices[i],a.vertices[j],a.vertices[k]))<=0.0 {
+                return Err("projection retournant une face, réduire la force ou le lissage".into());
+            }
+        }
+        v = suite;
+    }
+    Ok(Mesh { vertices:v, faces:a.faces.clone() })
+}
+
+// Écart échantillonné : un point par sommet et un par centre de triangle.
+fn echantillons(a: &Mesh,b: &Mesh) -> Result<(f64,f64,usize),String> {
+    let cible = Surface::new(b);
+    let mut maxi = 0.0f64;
+    let mut somme = 0.0;
+    let centres = a.faces.iter().map(|&[i,j,k]| std::array::from_fn(|c|
+        (a.vertices[i][c]+a.vertices[j][c]+a.vertices[k][c])/3.0));
+    for p in a.vertices.iter().copied().chain(centres) {
+        let delta = sub(p,cible.proche(p));
+        if cible.sature() { return Err(LIMITE.into()); }
+        let d = dot(delta,delta);
+        maxi = maxi.max(d);
+        somme += d;
+    }
+    Ok((maxi.sqrt(),somme,a.vertices.len()+a.faces.len()))
+}
+
+fn ecart(a: &Mesh,b: &Mesh) -> Result<[f64;5],String> {
+    let (ab,x,n) = echantillons(a,b)?;
+    let (ba,y,m) = echantillons(b,a)?;
+    Ok([0.0,ab,ba,((x+y)/(n+m) as f64).sqrt(),(n+m) as f64])
+}
+
+pub const MODES: [&str;10] = ["union","difference","intersection","remailler","solidifier","reduire","projeter","ecart","reparer","enveloppe"];
+
+pub fn calculer(a: &Mesh, b: Option<&Mesh>, op: &str, options: [f64;3]) -> Result<(Mesh,[f64;5]),String> {
+    let [x,y,z] = options;
+    let deux = matches!(op,"union"|"difference"|"intersection"|"projeter"|"ecart");
+    if !MODES.contains(&op) || deux!=b.is_some() || !options.iter().all(|v| v.is_finite()) {
+        return Err("opération de surface ou paramètres invalides".into());
+    }
+    if a.vertices.len()+b.map_or(0,|m| m.vertices.len())>300000 ||
+       a.faces.len()+b.map_or(0,|m| m.faces.len())>200000 {
+        return Err("maillages sources trop lourds".into());
+    }
+    // L’enveloppe utilise aussi les nuages sans faces et les surfaces ouvertes.
+    if op=="enveloppe" {
+        if options!=[0.0;3] || a.faces.iter().flatten().any(|&i| i>=a.vertices.len()) {
+            return Err("indices ou paramètres d’enveloppe invalides".into());
+        }
+        let m = crate::enveloppe::enveloppe(a)?;
+        verifier(&m,true)?;
+        crate::croisements::verifier(&m)?;
+        return Ok((m,[0.0;5]));
+    }
+    // Une source à réparer peut avoir des faces de sens opposés à leurs voisines.
+    if op=="reparer" { return crate::reparation::reparer(a,options); }
+    let ferme = !matches!(op,"solidifier"|"projeter"|"ecart");
+    for source in std::iter::once(a).chain(b) {
+        verifier(source,ferme)?;
+        if op!="ecart" { crate::croisements::verifier(source)?; }
+    }
+    let mut bilan = [0.0;5];
+    let resultat = match op {
+        "ecart" => return Ok((Mesh { vertices:Vec::new(),faces:Vec::new() },ecart(a,b.unwrap())?)),
+        "solidifier" if z==0.0 => crate::coque::solidifier(a,x,y)?,
+        "solidifier" if z==1.0 => crate::coque::solidifier_constant(a,x,y)?,
+        "solidifier" => return Err("mode d’épaisseur inconnu".into()),
+        "reduire" => {
+            if x.fract()!=0.0 || !(4.0..=200000.0).contains(&x) { return Err("cible entière attendue".into()); }
+            crate::reduction::reduire(a,x as usize,y)?
+        },
+        "projeter" => projeter(a,b.unwrap(),x,y,z)?,
+        _ => {
+            let (m,pas) = grille(a,b,op,x)?;
+            bilan[0] = pas;
+            m
+        }
+    };
+    verifier(&resultat,op!="projeter")?;
+    // La coque à plans contraints contrôle déjà les croisements de ses deux peaux.
+    if op!="solidifier" || z==0.0 { crate::croisements::verifier(&resultat)?; }
+    if op=="reduire" || op=="remailler" {
+        let pas = bilan[0];
+        bilan = ecart(a,&resultat)?;
+        bilan[0] = pas;
+    } else if op=="projeter" {
+        bilan = ecart(&resultat,b.unwrap())?;
+    }
+    Ok((resultat,bilan))
+}

@@ -1,0 +1,20 @@
+{
+  "action":"construire",
+  "etapes":[
+    {"action":"fumee","nom":"Fumée","n":32,"pas":30,"taille":80,"vent":[0.06,0.01,0],"turbulence":0.85,"seuil":0.12,"graine":17},
+    {"action":"regler","objet":1,"rgb":[218,225,222],"metal":0.04,"rough":0.65},
+    {"action":"fabriquer","nom":"Brûle-parfum","recette":"@ tour 64 0 -21 11 -21 15 -20 20 -17 22 -14 22 -11 21 -9 18 -7 14 -6 9 -3 8 0 8 1 0 1"},
+    {"action":"regler","objet":2,"rgb":[27,50,59],"metal":0.34,"rough":0.36},
+    {"action":"fabriquer","nom":"Collerette","recette":"@ tour 64 0 0 8 0 8.6 1 8 2 6 3 4 3 4 1 0 1"},
+    {"action":"regler","objet":3,"rgb":[195,107,48],"metal":0.45,"rough":0.28},
+    {"action":"fabriquer","nom":"Braise","recette":"@ tour 40 0 1 4.5 1 4 3.5 0 4.1"},
+    {"action":"regler","objet":4,"rgb":[255,97,32],"metal":0.15,"rough":0.42},
+    {"action":"fabriquer","nom":"Liseré","recette":"@ tour 64 21 -14 22.2 -14 22.2 -13.1 21 -13.1 21 -14"},
+    {"action":"regler","objet":5,"rgb":[248,181,88],"metal":0.65,"rough":0.2},
+    {"action":"fabriquer","nom":"Piédouche","recette":"@ tour 64 0 -26 18 -26 19 -25 19 -24 15 -23 12 -23 11 -20.9 0 -20.9"},
+    {"action":"regler","objet":6,"rgb":[195,107,48],"metal":0.55,"rough":0.3},
+    {"action":"fabriquer","nom":"Plateau","recette":"@ tour 72 0 -29 34 -29 35 -28 35 -26 0 -26"},
+    {"action":"regler","objet":7,"rgb":[27,50,59],"metal":0.19,"rough":0.4},
+    {"action":"plateau","plateau":{"camera":{"nom":"Démonstration","position":[105,-187,81],"cible":[0,0,17],"focale":48,"capteur":36,"roulis":0},"lumieres":[{"type":"soleil","nom":"Fenêtre","position":[-92,-110,175],"cible":[0,0,16],"rgb":[255,230,200],"intensite":1050},{"type":"soleil","nom":"Découpe","position":[106,130,145],"cible":[0,0,12],"rgb":[160,219,255],"intensite":980},{"type":"point","nom":"Retour","position":[7,-6,8],"rgb":[255,143,72],"intensite":0.24}],"environnement":{"rgb":[52,76,97],"intensite":0.6,"sol":true}}}
+  ]
+}

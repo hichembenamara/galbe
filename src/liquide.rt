@@ -1,0 +1,184 @@
+#![dialect(Rust)]
+
+use crate::mesh::Mesh;
+
+// Les poids intègrent exactement la hauteur linéaire sur chaque triangle du dessus.
+fn bac(n: usize, taille: f64, hauteur: f64) -> (Mesh, Vec<f64>) {
+    let cote = n + 1;
+    let dessus = cote * cote;
+    let mut mesh = Mesh { vertices: Vec::with_capacity(2 * dessus), faces: Vec::new() };
+    let mut aires = vec![0.0; dessus];
+    for z in [hauteur, 0.0] {
+        for y in 0..=n {
+            for x in 0..=n {
+                let coord = |i: usize| (i as f64 / n as f64 - 0.5) * taille;
+                mesh.vertices.push([coord(x), coord(y), z]);
+            }
+        }
+    }
+    for y in 0..n {
+        for x in 0..n {
+            let a = y * cote + x;
+            let (b,c,d) = (a + 1, a + cote + 1, a + cote);
+            let tiers = (mesh.vertices[b][0] - mesh.vertices[a][0])
+                * (mesh.vertices[d][1] - mesh.vertices[a][1]) / 6.0;
+            for [i,j,k] in [[a,b,c], [a,c,d]] {
+                mesh.faces.extend([[i,j,k], [i + dessus,k + dessus,j + dessus]]);
+                for v in [i,j,k] { aires[v] += tiers; }
+            }
+        }
+    }
+    for i in 0..n {
+        let droite = i * cote + n;
+        let haut = n * cote + i;
+        let gauche = i * cote;
+        for (a,b) in [(i,i+1), (droite,droite+cote), (haut+1,haut), (gauche+cote,gauche)] {
+            mesh.faces.extend([[a,a+dessus,b+dessus], [a,b+dessus,b]]);
+        }
+    }
+    (mesh, aires)
+}
+
+pub fn simuler(n: usize, pas: usize, poses: usize, taille: f64, hauteur: f64,
+               apport: f64, source: [f64;2], duree: f64) -> Result<(Mesh, Vec<f64>, [f64;4]),String> {
+    if !(6..=48).contains(&n) || !(1..=8).contains(&poses)
+        || !(poses..=1200).contains(&pas) || pas % poses != 0 {
+        return Err("liquide : 6 à 48 subdivisions, 1 à 8 poses, 1 à 1200 pas multiples des poses".into());
+    }
+    if ![taille,hauteur,apport,duree].iter().all(|v| v.is_finite())
+        || !(0.001..=1e6).contains(&taille) || !(0.001..=1e6).contains(&hauteur)
+        || apport < 0.0 || duree <= 0.0
+        || !source.iter().all(|v| v.abs() <= taille * 0.5) {
+        return Err("dimensions, apport, durée ou coordonnées de source invalides pour le bac".into());
+    }
+
+    let (mesh, aires) = bac(n, taille, hauteur);
+    let dx = taille / n as f64;
+    let rayon = (2.5 * dx).max(0.20 * taille);
+    let dessus = aires.len();
+    let mut jet = Vec::with_capacity(dessus);
+    for p in &mesh.vertices[..dessus] {
+        let x = (p[0] - source[0]) / rayon;
+        let y = (p[1] - source[1]) / rayon;
+        jet.push((1.0 - x*x - y*y).max(0.0).powi(3));
+    }
+    let integrale = |z: &[f64]| z.iter().zip(&aires).map(|(h,a)| h*a).sum::<f64>();
+    let aire_jet = integrale(&jet);
+    let mut z = vec![hauteur; dessus];
+    let initial = integrale(&z);
+    if !aire_jet.is_normal() || !initial.is_normal() || !(initial + apport).is_finite()
+        || !aires.iter().all(|a| a.is_normal()) {
+        return Err("dimensions ou volumes hors de la précision du calcul".into());
+    }
+
+    // Diffusion de surface (12 mm²/s). Le taux borné garde chaque mise à jour convexe.
+    let dt = duree / pas as f64;
+    let taux = 1.0 / (5.0 + (dx*dx / 12.0) / dt);
+    let mut suite = z.clone();
+    let mut animation = Vec::with_capacity(poses * mesh.vertices.len());
+    let mut volume = initial;
+    let mut erreur = 0.0_f64;
+    let mut maximum = hauteur;
+    for t in 0..pas {
+        suite.copy_from_slice(&z);
+        for i in 0..dessus {
+            // Les deux colonnes échangent un même volume sans flux à travers le bord.
+            let mut echanger = |j: usize| {
+                let variation = taux * (z[j] - z[i]);
+                let aire = aires[i].min(aires[j]);
+                suite[i] += variation * (aire / aires[i]);
+                suite[j] -= variation * (aire / aires[j]);
+            };
+            if i % (n+1) < n { echanger(i+1); }
+            if i + n + 1 < dessus { echanger(i+n+1); }
+        }
+        let fraction = pas.saturating_sub(2*t).min(2) as f64 / pas as f64;
+        for (i,h) in suite.iter_mut().enumerate() {
+            *h += (apport * fraction * jet[i]) / aire_jet;
+            if !(*h > 0.0 && *h <= 1e6) {
+                return Err("hauteur liquide hors des limites du maillage".into());
+            }
+            maximum = maximum.max(*h);
+        }
+        std::mem::swap(&mut z,&mut suite);
+        volume = integrale(&z);
+        let attendu = initial + apport * ((2*(t+1)).min(pas) as f64 / pas as f64);
+        if !volume.is_finite() || (volume-attendu).abs() > 1e-10 * attendu {
+            return Err("le volume du liquide dérive de l'apport prescrit".into());
+        }
+        erreur = erreur.max((volume-attendu).abs());
+        if (t+1) % (pas / poses) == 0 {
+            animation.extend_from_slice(&z);
+            animation.resize(animation.len() + dessus, 0.0);
+        }
+    }
+    Ok((mesh, animation, [initial,volume,erreur,maximum]))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    // Volume signé du solide fermé, indépendant des aires du solveur.
+    fn volume_ferme(mesh: &Mesh, z: &[f64]) -> f64 {
+        mesh.faces.iter().map(|f| {
+            let [a,b,c] = f.map(|i| [mesh.vertices[i][0],mesh.vertices[i][1],z[i]]);
+            (a[0]*(b[1]*c[2]-b[2]*c[1]) + a[1]*(b[2]*c[0]-b[0]*c[2])
+             + a[2]*(b[0]*c[1]-b[1]*c[0])) / 6.0
+        }).sum()
+    }
+
+    #[test]
+    fn remplissage_ferme_local_et_conservatif() {
+        let run = || simuler(16, 105, 7, 80.0, 3.0, 2000.0, [-20.0,10.0], 4.0).unwrap();
+        let (m, z, stats) = run();
+        assert_eq!(z, run().1);
+        let mut aretes = BTreeMap::new();
+        for f in &m.faces {
+            for k in 0..3 {
+                let (a,b) = (f[k],f[(k+1)%3]);
+                let (compte,sens) = aretes.entry((a.min(b),a.max(b))).or_insert((0,0));
+                *compte += 1;
+                *sens += if a < b { 1 } else { -1 };
+            }
+        }
+        assert!(aretes.values().all(|&e| e == (2,0)));
+        assert_eq!(z.len(), m.vertices.len()*7);
+        let mut precedent = vec![0.0; m.vertices.len()];
+        for (t,pose) in z.chunks_exact(m.vertices.len()).enumerate() {
+            assert_ne!(pose, &precedent);
+            precedent.copy_from_slice(pose);
+            assert!(pose[..17*17].iter().all(|h| *h >= 3.0 && *h <= stats[3]));
+            assert!(pose[17*17..].iter().all(|h| *h == 0.0));
+            let attendu = 19200.0 + 2000.0 * ((t+1) as f64 * 2.0 / 7.0).min(1.0);
+            assert!((volume_ferme(&m,pose) - attendu).abs() < 1e-8);
+        }
+        assert!(precedent[10*17+4] > precedent[10*17+12] + 1.0);
+        assert!((stats[0]-19200.0).abs()<1e-8 && (stats[1]-21200.0).abs()<1e-8 && stats[2]<1e-8);
+    }
+
+    #[test]
+    fn repos_et_bords() {
+        let (m,z,s) = simuler(6,1,1,20.0,2.0,0.0,[-10.0,10.0],1.0).unwrap();
+        assert!(m.vertices.iter().zip(z).all(|(p,h)| p[2]==h));
+        assert_eq!(s[0],s[1]);
+        let (_,z,s) = simuler(6,8,8,20.0,2.0,90.0,[10.0,-10.0],2.0).unwrap();
+        assert!(z[6]>z[0] && (s[1]-890.0).abs()<1e-8);
+        assert!(simuler(48,1200,8,80.0,3.0,2000.0,[0.0,0.0],4.0).is_ok());
+    }
+
+    #[test]
+    fn refuse_les_entrees_invalides() {
+        let base = |n,p,k| simuler(n,p,k,20.0,2.0,1.0,[0.0,0.0],1.0);
+        for (n,p,k) in [(5,8,1),(49,8,1),(6,0,1),(6,8,0),(6,8,3),(6,9,9),(6,1201,1)] {
+            assert!(base(n,p,k).is_err());
+        }
+        for (l,h,a,x,t) in [(0.0,2.0,1.0,0.0,1.0),(20.0,0.0,1.0,0.0,1.0),
+                (20.0,2.0,-1.0,0.0,1.0),(20.0,2.0,1.0,10.1,1.0),
+                (20.0,2.0,1.0,f64::NAN,1.0),(20.0,2.0,1.0,0.0,f64::INFINITY),
+                (20.0,2.0,1.0,0.0,0.0)] {
+            assert!(simuler(6,8,1,l,h,a,[x,0.0],t).is_err());
+        }
+    }
+}

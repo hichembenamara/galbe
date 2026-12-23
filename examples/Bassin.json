@@ -1,0 +1,24 @@
+{
+  "action":"construire",
+  "etapes":[
+    {"action":"liquide","nom":"Liquide","n":24,"pas":120,"poses":8,"taille":80,"hauteur":3,"apport":2000,"source":[-20,10],"duree":4},
+    {"action":"regler","objet":1,"rgb":[20,153,179],"metal":0.32,"rough":0.18},
+    {"action":"fabriquer","nom":"Bac en grès","recette":"@ extrude 4 -48 -42 -45 -45 42 -45 45 -42 45 42 42 45 -45 45 -48 42\n! deplacer 0 0 -4"},
+    {"action":"regler","objet":2,"rgb":[27,50,59],"metal":0.33,"rough":0.31},
+    {"action":"fabriquer","nom":"Parois de côté","recette":"@ extrude 7 -43 -43 -40 -43 -40 43 -43 43\n! ligne 2 83 0 0"},
+    {"action":"regler","objet":3,"rgb":[236,220,188],"metal":0.12,"rough":0.34},
+    {"action":"fabriquer","nom":"Traverses","recette":"@ extrude 7 -40 -43 40 -43 40 -40 -40 -40\n! ligne 2 0 83 0"},
+    {"action":"regler","objet":4,"rgb":[236,220,188],"metal":0.12,"rough":0.34},
+    {"action":"fabriquer","nom":"Col de cygne","recette":"@ tube 2.4 24 -45 10 -1 -45 10 23 -44.4 10 26 -42.6 10 28.7 -40 10 30 -37 10 30.5 -27 10 30.5 -24 10 30 -21.4 10 28 -20.4 10 25 -20 10 22 -20 10 18"},
+    {"action":"regler","objet":5,"rgb":[195,107,48],"metal":0.6,"rough":0.22},
+    {"action":"fabriquer","nom":"Anneau de robinet","recette":"@ tour 40 0 0 4 0 4 1 3.4 2 3.4 5 0 5\n! deplacer -45 10 0"},
+    {"action":"regler","objet":6,"rgb":[248,181,88],"metal":0.65,"rough":0.25},
+    {"action":"fabriquer","nom":"Embout","recette":"@ tour 40 0 0 2.1 0 3 .6 3 2 2.6 2.4 0 2.4\n! deplacer -20 10 17"},
+    {"action":"regler","objet":7,"rgb":[248,181,88],"metal":0.52,"rough":0.25},
+    {"action":"fabriquer","nom":"Jet","recette":"@ tour 24 0 -15 1.18 -15 .92 -6 .90 0 0 0"},
+    {"action":"regler","objet":8,"rgb":[20,153,179],"metal":0.24,"rough":0.14,"p":[-20,10,17],"cles":[{"t":0,"p":[-20,10,17],"s":[1,1,1],"r":[0,0,0]},{"t":1.98,"p":[-20,10,17],"s":[1,1,1],"r":[0,0,0]},{"t":2.05,"p":[-20,10,17],"s":[0.001,0.001,0.001],"r":[0,0,0]}]},
+    {"action":"fabriquer","nom":"Rivets","recette":"@ tour 24 0 7 1.2 7 1.1 7.3 0 7.55\n! deplacer -41.5 -41.5 0\n! ligne 2 83 0 0\n! ligne 2 0 83 0"},
+    {"action":"regler","objet":9,"rgb":[248,181,88],"metal":0.5,"rough":0.21},
+    {"action":"plateau","plateau":{"camera":{"nom":"Démonstration","position":[96,-137,124],"cible":[-2,0,6],"focale":43,"capteur":36,"roulis":0},"lumieres":[{"type":"soleil","nom":"Fenêtre","position":[-92,-110,175],"cible":[0,0,16],"rgb":[255,230,200],"intensite":1050},{"type":"soleil","nom":"Découpe","position":[106,130,145],"cible":[0,0,12],"rgb":[160,219,255],"intensite":980},{"type":"point","nom":"Retour","position":[80,-55,54],"rgb":[255,143,72],"intensite":7}],"environnement":{"rgb":[89,106,117],"intensite":0.6,"sol":true}}}
+  ]
+}

@@ -1,0 +1,176 @@
+#![dialect(Rust)]
+
+use crate::mesh::Mesh;
+
+pub type Point = [f64; 3];
+
+pub fn sub(a: Point, b: Point) -> Point {
+    [a[0]-b[0], a[1]-b[1], a[2]-b[2]]
+}
+
+pub fn dot(a: Point, b: Point) -> f64 {
+    a[0]*b[0]+a[1]*b[1]+a[2]*b[2]
+}
+
+pub fn normal(a: Point, b: Point, c: Point) -> Point {
+    let (u,v) = (sub(b,a),sub(c,a));
+    [u[1]*v[2]-u[2]*v[1], u[2]*v[0]-u[0]*v[2], u[0]*v[1]-u[1]*v[0]]
+}
+
+pub fn bornes(mesh: &Mesh) -> [Point; 2] {
+    let (mut lo,mut hi) = (mesh.vertices[0],mesh.vertices[0]);
+    for p in &mesh.vertices {
+        for k in 0..3 {
+            lo[k] = lo[k].min(p[k]);
+            hi[k] = hi[k].max(p[k]);
+        }
+    }
+    [lo,hi]
+}
+
+fn racine(parent: &mut [usize], mut i: usize) -> usize {
+    while i != parent[i] {
+        parent[i] = parent[parent[i]];
+        i = parent[i];
+    }
+    i
+}
+
+pub(crate) fn verifier_triangles(mesh: &Mesh) -> Result<(), String> {
+    let pos = &mesh.vertices;
+    if pos.len()<3 || mesh.faces.is_empty() || pos.len()>300000 || mesh.faces.len()>200000 {
+        return Err("maillage vide ou au-delà de 300 000 sommets ou 200 000 triangles".to_owned());
+    }
+    if pos.iter().flatten().any(|x| !(x.abs() <= 1e6)) {
+        return Err("coordonnée non finie ou hors limites".to_owned());
+    }
+    for (i,&f) in mesh.faces.iter().enumerate() {
+        if f.iter().any(|&v| v>=pos.len()) { return Err("indice de sommet invalide".to_owned()); }
+        let [a,b,c] = f.map(|v| pos[v]);
+        let n = normal(a,b,c);
+        if dot(n,n)<=0.0 { return Err(format!("triangle {i} aplati")); }
+    }
+    Ok(())
+}
+
+// Chaque sommet doit avoir un seul éventail de faces, même en présence de bords.
+pub fn verifier(mesh: &Mesh, ferme: bool) -> Result<(), String> {
+    verifier_triangles(mesh)?;
+    let pos = &mesh.vertices;
+    let mut aretes = Vec::with_capacity(3*mesh.faces.len());
+    for (i,&f) in mesh.faces.iter().enumerate() {
+        for k in 0..3 {
+            let (u,v) = (f[k],f[(k+1)%3]);
+            aretes.push((u.min(v),u.max(v),u<v,3*i+k));
+        }
+    }
+    aretes.sort_unstable();
+    let mut parent: Vec<usize> = (0..aretes.len()).collect();
+    let suite = |i: usize| i/3*3+(i+1)%3;
+    let mut i = 0;
+    while i < aretes.len() {
+        let (a,b,s,c) = aretes[i];
+        let meme = |j: usize| j<aretes.len() && aretes[j].0==a && aretes[j].1==b;
+        if !meme(i+1) {
+            if ferme { return Err("maillage fermé requis, arête de bord détectée".to_owned()); }
+            i += 1;
+            continue;
+        }
+        let (_,_,t,d) = aretes[i+1];
+        if s==t || meme(i+2) { return Err("arête non-manifold ou orientation incohérente".to_owned()); }
+        for (u,v) in [(c,suite(d)),(suite(c),d)] {
+            let x = racine(&mut parent,u);
+            let y = racine(&mut parent,v);
+            parent[x] = y;
+        }
+        i += 2;
+    }
+    let mut premier = vec![usize::MAX;pos.len()];
+    for (coin,&v) in mesh.faces.iter().flatten().enumerate() {
+        let r = racine(&mut parent,coin);
+        if premier[v]!=usize::MAX && premier[v]!=r { return Err("sommet pincé".to_owned()); }
+        premier[v] = r;
+    }
+    if premier.contains(&usize::MAX) { return Err("sommet isolé".to_owned()); }
+    if ferme { sens_coques(mesh,false)?; }
+    Ok(())
+}
+
+// Au repos comme après rebouchage, une cavité a un volume signé négatif.
+fn sens_coques(mesh: &Mesh, corriger: bool) -> Result<(Vec<bool>,usize,usize),String> {
+    let v = &mesh.vertices;
+    let mut parent: Vec<usize> = (0..v.len()).collect();
+    for &[a,b,c] in &mesh.faces {
+        let i = racine(&mut parent,a);
+        for j in [b,c] {
+            let r = racine(&mut parent,j);
+            parent[r] = i;
+        }
+    }
+    let mut coques = std::collections::BTreeMap::new();
+    for &[i,j,k] in &mesh.faces {
+        let r = racine(&mut parent,i);
+        let (p,volume,rayon) = coques.entry(r).or_insert((v[r],0.0,0.0_f64));
+        if v[i][0]>p[0] { *p=v[i]; }
+        let d = sub(v[i],v[r]);
+        if corriger { for x in d { *rayon=rayon.max(x.abs()); } }
+        *volume += dot(d,normal(v[i],v[j],v[k]));
+    }
+    let surface = (coques.len()>1).then(|| crate::proximite::Surface::new(mesh));
+    let mut inverser = if corriger { vec![false;v.len()] } else { Vec::new() };
+    let (mut retours,mut cavites) = (0,0);
+    for (r, (p,volume,rayon)) in coques {
+        let interieur = surface.as_ref().is_some_and(|s| s.entoure(p));
+        if surface.as_ref().is_some_and(|s| s.sature()) { return Err("trop de coques imbriquées".into()); }
+        if volume.abs()<=1e-12*rayon*rayon*rayon {
+            return Err("coque de volume nul ou d’orientation inversée".into());
+        }
+        if interieur { cavites+=1; }
+        if (volume<0.0)!=interieur {
+            if !corriger { return Err("coque de volume nul ou d’orientation inversée".into()); }
+            inverser[r]=true;
+            retours+=1;
+        }
+    }
+    if retours>0 {
+        for i in 0..v.len() { inverser[i]=inverser[racine(&mut parent,i)]; }
+    }
+    Ok((inverser,retours,cavites))
+}
+
+pub(crate) fn orienter_coques(mesh: &mut Mesh) -> Result<(usize,usize),String> {
+    let (inverser,retours,cavites)=sens_coques(mesh,true)?;
+    if retours>0 {
+        for f in &mut mesh.faces { if inverser[f[0]] { f.swap(1,2); } }
+    }
+    Ok((retours,cavites))
+}
+
+// Flux natif : la sortie OBJ de Galbe, avec indices positifs locaux à chaque objet.
+pub fn lire_obj(texte: &str) -> Result<Mesh,String> {
+    let mut m = Mesh { vertices:Vec::new(), faces:Vec::new() };
+    for ligne in texte.lines() {
+        let mut mots = ligne.split('#').next().unwrap().split_whitespace();
+        let Some(champ) = mots.next() else {continue};
+        if champ=="v" && m.vertices.len()<300000 {
+            let mut p = [0.0;3];
+            for x in &mut p {
+                *x = mots.next().and_then(|v| v.parse::<f64>().ok()).ok_or("sommet OBJ invalide")?;
+            }
+            m.vertices.push(p);
+        } else if champ=="f" && m.faces.len()<200000 {
+            let mut f = [0;3];
+            for i in &mut f {
+                *i = mots.next().and_then(|v| v.split('/').next()?.parse::<usize>().ok()?.checked_sub(1))
+                    .ok_or("indice OBJ positif attendu")?;
+            }
+            m.faces.push(f);
+        } else if matches!(champ,"vt"|"vn"|"g"|"o"|"s"|"usemtl"|"mtllib") {
+            continue;
+        } else {
+            return Err("OBJ triangulé attendu dans les limites du moteur".to_owned());
+        }
+        if mots.next().is_some() { return Err("trois coordonnées ou trois indices attendus".to_owned()); }
+    }
+    Ok(m)
+}

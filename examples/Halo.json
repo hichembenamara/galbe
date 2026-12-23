@@ -1,0 +1,15 @@
+{
+  "noeuds": [
+    {"id":"prise","type":"premier"},
+    {"id":"profondeur","type":"brume","entree":"prise","debut":340,"fin":590,"rgb":[0.038,0.076,0.19]},
+    {"id":"teinte","type":"balance","entree":"profondeur","gains":[0.94,0.96,1.3]},
+    {"id":"nuit","type":"uni","rgb":[0.004,0.0065,0.017],"alpha":1},
+    {"id":"assemblage","type":"sur","dessus":"teinte","dessous":"nuit"},
+    {"id":"optique","type":"isoler","entree":"assemblage","objet":18},
+    {"id":"coating","type":"balance","entree":"optique","gains":[0.61,1.54,1.78]},
+    {"id":"rehaut","type":"sur","dessus":"coating","dessous":"assemblage"},
+    {"id":"lueur","type":"lueur","entree":"rehaut","seuil":0.56,"rayon":49,"force":0.8},
+    {"id":"final","type":"exposition","entree":"lueur","il":-0.08}
+  ],
+  "sortie": "final"
+}

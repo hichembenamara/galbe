@@ -1,0 +1,59 @@
+#![dialect(Rust)]
+
+use crate::maillage::{self, dot, normal, sub, Point};
+use crate::mesh::Mesh;
+
+fn tourner(v: Point, axe: Point, degres: f64) -> Point {
+    let (sin,cos) = match degres % 360.0 {
+        0.0 => return v,
+        90.0 | -270.0 => (1.0,0.0),
+        180.0 | -180.0 => (0.0,-1.0),
+        270.0 | -90.0 => (-1.0,0.0),
+        d => d.to_radians().sin_cos(),
+    };
+    let transversal = normal([0.;3],axe,v);
+    let axial = dot(axe,v)*(1.0-cos);
+    std::array::from_fn(|k| v[k]*cos + transversal[k]*sin + axe[k]*axial)
+}
+
+pub fn deformer(mut a: Mesh, centre: Point, axe: Point, angle: f64, poids: &[f64]) -> Result<Mesh,String> {
+    if centre.iter().any(|x| !(x.abs()<=1e6)) || !(angle.abs()<=36000.0) {
+        return Err("centre ou angle de vrille hors limites".into());
+    }
+    let echelle = axe.iter().map(|x| x.abs()).fold(0.0,f64::max);
+    if echelle==0.0 || axe.iter().any(|x| !x.is_finite()) {
+        return Err("axe de vrille invalide".into());
+    }
+    if poids.len()!=a.vertices.len() || poids.iter().any(|w| !(0.0..=1.0).contains(w)) {
+        return Err("poids de vrille invalides".into());
+    }
+    maillage::verifier(&a,false)?;
+    crate::croisements::verifier(&a)?;
+    if angle==0.0 || poids.iter().all(|&w| w==0.0) { return Ok(a); }
+
+    let direction = axe.map(|x| x/echelle);
+    let norme = dot(direction,direction).sqrt();
+    let axe = direction.map(|x| x/norme);
+    let mut sommets = a.vertices.clone();
+    for (p,&w) in sommets.iter_mut().zip(poids) {
+        let degres = angle*w;
+        if degres % 360.0 == 0.0 { continue; }
+        let v = tourner(sub(*p,centre),axe,degres);
+        *p = std::array::from_fn(|k| centre[k]+v[k]);
+    }
+    for (i,&face) in a.faces.iter().enumerate() {
+        let [p,q,r] = face.map(|v| a.vertices[v]);
+        let [s,t,u] = face.map(|v| sommets[v]);
+        let moyen = angle*face.iter().map(|&v| poids[v]).sum::<f64>()/3.0;
+        let n = normal(s,t,u);
+        let reference = tourner(normal(p,q,r),axe,moyen);
+        let seuil = 64.0*f64::EPSILON;
+        if dot(n,n)<=seuil*seuil*dot(reference,reference) || dot(n,reference)<=0.0 {
+            return Err(format!("triangle {i} aplati ou retourné par la vrille"));
+        }
+    }
+    a.vertices = sommets;
+    maillage::verifier(&a,false)?;
+    crate::croisements::verifier(&a)?;
+    Ok(a)
+}

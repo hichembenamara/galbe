@@ -1,0 +1,19 @@
+{
+  "action":"construire",
+  "etapes":[
+    {"action":"regler","objet":1,"cles":[{"t":0,"p":[0,0,0],"r":[0,0,0],"s":[1,1,1]},{"t":3,"p":[0,0,0],"r":[0,0,360],"s":[1,1,1]}]},
+    {"action":"regler","objet":2,"parent":1},
+    {"action":"regler","objet":4,"parent":1,"rgb":[251,136,54],"metal":0.61,"rough":0.27},
+    {"action":"regler","objet":5,"parent":1},
+    {"action":"regler","objet":6,"parent":1},
+    {"action":"regler","objet":7,"parent":1},
+    {"action":"regler","objet":8,"parent":1},
+    {"action":"regler","objet":9,"parent":1},
+    {"action":"regler","objet":10,"parent":1},
+    {"action":"regler","objet":11,"parent":1},
+    {"action":"regler","objet":12,"parent":1},
+    {"action":"regler","objet":13,"parent":1},
+    {"action":"regler","objet":14,"parent":1},
+    {"action":"regler","objet":15,"parent":1}
+  ]
+}

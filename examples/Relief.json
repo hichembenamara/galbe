@@ -1,0 +1,8 @@
+{
+  "action":"construire",
+  "etapes":[
+    {"action":"retopologiser","objet":1,"nom":"Geste · bronze patiné","cible":3000,"angle":70,"niveaux":1,"force":0.5,"ecartMaxMm":0.72},
+    {"action":"regler","objet":2,"rgb":[112,194,179],"metal":0.48,"rough":0.33},
+    {"action":"sculpter","objet":2,"forme":"Détail","origine":[0,42,110],"direction":[0,0,-1],"mode":"gonfler","rayon":18,"force":0.32}
+  ]
+}

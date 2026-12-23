@@ -1,0 +1,202 @@
+#![dialect(Rust)]
+
+use crate::mesh::Mesh;
+use std::collections::BTreeMap;
+
+type Point = [f64; 3];
+const PROJECTION_MINIMALE: f64 = 1e-8;
+
+fn sub(a: Point, b: Point) -> Point {
+    std::array::from_fn(|i| a[i] - b[i])
+}
+
+fn dot(a: Point, b: Point) -> f64 {
+    a[0]*b[0] + a[1]*b[1] + a[2]*b[2]
+}
+
+fn cross(a: Point, b: Point) -> Point {
+    [a[1]*b[2] - a[2]*b[1], a[2]*b[0] - a[0]*b[2], a[0]*b[1] - a[1]*b[0]]
+}
+
+fn length(a: Point) -> f64 {
+    dot(a, a).sqrt()
+}
+
+fn unit(a: Point) -> Result<Point, &'static str> {
+    let len = length(a);
+    if !(len.is_finite() && len > 0.0) { return Err("normale indéfinie"); }
+    Ok(a.map(|x| x / len))
+}
+
+// L'aire projetée est quadratique pendant le déplacement linéaire des sommets.
+// Vérifier aussi son minimum intérieur détecte une face qui se retourne deux fois.
+fn conserve_orientation(source: [Point; 3], peau: [Point; 3], normale: Point) -> bool {
+    let u = sub(source[1], source[0]);
+    let v = sub(source[2], source[0]);
+    let a = sub(peau[1], peau[0]);
+    let b = sub(peau[2], peau[0]);
+    let seuil = 1e-12 * dot(cross(u, v), normale);
+    if !(dot(cross(a, b), normale) > seuil) { return false; }
+    let du = sub(a, u);
+    let dv = sub(b, v);
+    let quadratique = dot(cross(du, dv), normale);
+    let lineaire = dot(cross(du, v), normale) + dot(cross(u, dv), normale);
+    if quadratique > 0.0 && lineaire < 0.0 && -lineaire < 2.0 * quadratique {
+        let t = -lineaire / (2.0 * quadratique);
+        let x = std::array::from_fn(|i| u[i] + t * du[i]);
+        let y = std::array::from_fn(|i| v[i] + t * dv[i]);
+        return dot(cross(x, y), normale) > seuil;
+    }
+    true
+}
+
+// Le lecteur garantit un maillage orienté et manifold, avec ou sans bord.
+pub fn solidifier(mesh: &Mesh, epaisseur: f64, decalage: f64) -> Result<Mesh, String> {
+    construire(mesh, epaisseur, decalage, false)
+}
+
+pub fn solidifier_constant(mesh: &Mesh, epaisseur: f64, decalage: f64) -> Result<Mesh, String> {
+    construire(mesh, epaisseur, decalage, true)
+}
+
+fn direction_constante(normales: &[Point], plans: &[usize]) -> Result<Point, &'static str> {
+    if plans.is_empty() { return Err("normale indéfinie"); }
+    let mut base = [[0.0; 3]; 3];
+    let mut direction = [0.0; 3];
+    // Corriger dans l'espace des normales préserve les contraintes acquises et minimise la norme.
+    for rang in 0..3 {
+        let mut pivot = (0.0, [0.0; 3], [0.0; 3]);
+        for &plan in plans {
+            let normale = normales[plan];
+            let mut reste = normale;
+            for _ in 0..2 {
+                for &axe in &base[..rang] {
+                    let projection = dot(reste, axe);
+                    reste = std::array::from_fn(|k| reste[k] - projection * axe[k]);
+                }
+            }
+            let norme = length(reste);
+            if norme > pivot.0 { pivot = (norme, reste, normale); }
+        }
+        let (norme, reste, normale) = pivot;
+        if norme <= 1e-12 { break; }
+        let axe = reste.map(|x| x / norme);
+        let pas = (1.0 - dot(direction, normale)) / dot(axe, normale);
+        direction = std::array::from_fn(|k| direction[k] + pas * axe[k]);
+        if !(length(direction) < 1.0 / PROJECTION_MINIMALE) {
+            return Err("pli trop aigu pour une coque");
+        }
+        base[rang] = axe;
+    }
+    if plans.iter().any(|&plan| {
+        let erreur = (dot(direction, normales[plan]) - 1.0).abs();
+        !(erreur <= 1e-9)
+    }) {
+        return Err("plans incompatibles pour une épaisseur constante");
+    }
+    Ok(direction)
+}
+
+fn construire(mesh: &Mesh, epaisseur: f64, decalage: f64, constant: bool) -> Result<Mesh, String> {
+    if !(epaisseur.is_finite() && epaisseur > 0.0) {
+        return Err("épaisseur finie strictement positive attendue".into());
+    }
+    if !(-1.0..=1.0).contains(&decalage) {
+        return Err("décalage hors de [-1, 1]".into());
+    }
+    let n = mesh.vertices.len();
+    let f = mesh.faces.len();
+    if f == 0 { return Err("maillage vide".into()); }
+    if n > 150_000 || f > 100_000 { return Err("budget de coque dépassé".into()); }
+    let mut bords = BTreeMap::new();
+    let mut directions = vec![[0.0; 3]; n];
+    let mut normales = Vec::with_capacity(f);
+    let mut plans = if constant { vec![Vec::new(); n] } else { Vec::new() };
+    for (index, &face) in mesh.faces.iter().enumerate() {
+        if constant && face.iter().any(|&i| i >= n) {
+            return Err("indice de sommet hors limites".into());
+        }
+        let p = face.map(|i| mesh.vertices[i]);
+        let aire = cross(sub(p[1], p[0]), sub(p[2], p[0]));
+        let normale = unit(aire)?;
+        let aire_double = length(aire);
+        normales.push(normale);
+        for k in 0..3 {
+            let suivant = (k + 1) % 3;
+            let (a, b) = (face[k], face[suivant]);
+            if constant {
+                plans[a].push(index);
+            } else {
+                let angle = aire_double.atan2(dot(sub(p[suivant], p[k]), sub(p[(k+2)%3], p[k])));
+                for i in 0..3 { directions[a][i] += angle * normale[i]; }
+            }
+            let cle = (a.min(b), a.max(b));
+            if bords.remove(&cle).is_none() {
+                bords.insert(cle, (a, b, index));
+            }
+        }
+    }
+    let triangles = 2 * (f + bords.len());
+    if triangles > 200_000 { return Err("budget de coque dépassé avec les flancs".into()); }
+    let mut projections = vec![1.0_f64; n];
+    if constant {
+        for (dir, plans) in directions.iter_mut().zip(plans) {
+            *dir = direction_constante(&normales, &plans)?;
+        }
+    } else {
+        for dir in &mut directions { *dir = unit(*dir)?; }
+        // Compenser le raccourcissement du décalage sur la face la plus oblique.
+        for (&face, &normale) in mesh.faces.iter().zip(&normales) {
+            for i in face { projections[i] = projections[i].min(dot(directions[i], normale)); }
+        }
+    }
+    let mut vertices = Vec::with_capacity(2 * n);
+    let distances = [epaisseur * ((decalage+1.0)*0.5), epaisseur * ((decalage-1.0)*0.5)];
+    for distance in distances {
+        for (i, &p) in mesh.vertices.iter().enumerate() {
+            if projections[i] <= PROJECTION_MINIMALE { return Err("pli trop aigu pour une coque".into()); }
+            let pas = distance / projections[i];
+            let q: Point = std::array::from_fn(|k| p[k] + pas * directions[i][k]);
+            if !q.iter().all(|x| x.is_finite()) { return Err("déplacement non fini".into()); }
+            vertices.push(q);
+        }
+    }
+    let mut faces = Vec::with_capacity(triangles);
+    for (&face, &normale) in mesh.faces.iter().zip(&normales) {
+        let source = face.map(|i| mesh.vertices[i]);
+        let dessus = face.map(|i| vertices[i]);
+        let dessous = face.map(|i| vertices[i+n]);
+        if !(0..3).all(|k| dot(sub(dessus[k], dessous[k]), normale) > 0.0)
+            || !conserve_orientation(source, dessus, normale)
+            || !conserve_orientation(source, dessous, normale) {
+            return Err("épaisseur écrasant ou retournant une face".into());
+        }
+        if constant {
+            // Vérifier la distance après l'arrondi des coordonnées de chaque peau.
+            for (peau, distance) in [dessus, dessous].into_iter().zip(distances) {
+                if peau.into_iter().zip(source).any(|(q, p)| {
+                    let erreur = (dot(sub(q, p), normale) - distance).abs();
+                    !(erreur <= 1e-8 * distance.abs())
+                }) {
+                    return Err("précision insuffisante pour une épaisseur constante".into());
+                }
+            }
+        }
+        let [a, b, c] = face;
+        faces.push(face);
+        faces.push([a+n, c+n, b+n]);
+    }
+    for (_, (a, b, index)) in bords {
+        let exterieur = cross(sub(mesh.vertices[b], mesh.vertices[a]), normales[index]);
+        for face in [[b, a, a+n], [b, a+n, b+n]] {
+            let [p, q, r] = face.map(|i| vertices[i]);
+            if !(dot(cross(sub(q, p), sub(r, p)), exterieur) > 0.0) {
+                return Err("flanc écrasé ou retourné".into());
+            }
+            faces.push(face);
+        }
+    }
+    let coque = Mesh { vertices, faces };
+    if constant { crate::croisements::verifier(&coque)?; }
+    Ok(coque)
+}

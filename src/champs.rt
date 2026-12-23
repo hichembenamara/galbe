@@ -1,0 +1,126 @@
+#![dialect(Rust)]
+
+use crate::maillage::{self, Point, dot, normal, sub};
+use crate::mesh::Mesh;
+use crate::proximite::Surface;
+
+fn unitaire(v: Point) -> Result<Point,String> {
+    let echelle = v.iter().fold(0.0_f64, |s,x| s.max(x.abs()));
+    if echelle == 0.0 { return Err("direction ou normale de longueur nulle".into()); }
+    let reduit = v.map(|c| c/echelle);
+    let norme = dot(reduit,reduit).sqrt();
+    Ok(reduit.map(|c| c/norme))
+}
+
+fn longueur([x,y,z]: Point) -> f64 {
+    x.hypot(y).hypot(z)
+}
+
+fn profiler(t: f64, profil: u8, cycles: f64) -> f64 {
+    match profil {
+        0 => t,
+        1 => t*t*(3.0-2.0*t),
+        _ => {
+            let demi = (2.0*cycles*t).round();
+            // Une fraction de demi-tour représentable doit donner exactement son extremum.
+            if t == demi/(2.0*cycles) { return demi % 2.0; }
+            (std::f64::consts::PI*(cycles*t).fract()).sin().powi(2)
+        }
+    }
+}
+
+pub fn calculer(mut a: Mesh, b: Option<&Mesh>, param: [f64;12], source: &[f64], masque: &[f64])
+    -> Result<(Mesh,Vec<f64>),String>
+{
+    let [mode,cx,cy,cz,dx,dy,dz,de,vers,profil,cycles,amplitude] = param;
+    if !param.iter().all(|v| v.is_finite())
+        || !(0.0..=7.0).contains(&mode) || mode.fract()!=0.0
+        || !(0.0..=2.0).contains(&profil) || profil.fract()!=0.0
+        || !(1.0..=128.0).contains(&cycles) || cycles.fract()!=0.0
+        || de.abs()>1e9 || vers.abs()>1e9 || de==vers || amplitude.abs()>1e6 {
+        return Err("paramètres de champ invalides".into());
+    }
+    let mode = mode as u8;
+    let centre = [cx,cy,cz];
+    let mut direction = [dx,dy,dz];
+    if mode<=1 && centre.iter().any(|c| c.abs()>1e6) {
+        return Err("centre du champ hors limites".into());
+    }
+    if matches!(mode,1|2) {
+        if direction.iter().any(|c| c.abs()>1e6) { return Err("direction du champ hors limites".into()); }
+        direction = unitaire(direction)?;
+    }
+    maillage::verifier(&a,false)?;
+    // Le mode texture reçoit les hauteurs UV déjà filtrées. Le neutre précède le masque.
+    if mode==6 && (!(0.0..=1.0).contains(&cx) || source.iter().any(|v| !(0.0..=1.0).contains(v))) {
+        return Err("hauteur ou niveau neutre hors de [0,1]".into());
+    }
+    if source.len() != (if matches!(mode,4|6) { a.vertices.len() } else { 0 })
+        || source.iter().any(|v| !(v.abs()<=1e9)) {
+        return Err("valeurs sources invalides".into());
+    }
+    if !masque.is_empty() && (masque.len()!=a.vertices.len()
+        || masque.iter().any(|v| !(0.0..=1.0).contains(v))) {
+        return Err("masque du champ invalide".into());
+    }
+    if b.is_some()!=matches!(mode,3|5) { return Err("référence de surface incompatible avec le mode".into()); }
+    crate::croisements::verifier(&a)?;
+    let surface = if let Some(reference) = b {
+        maillage::verifier(reference,mode==5)?;
+        if mode==5 { crate::croisements::verifier(reference)?; }
+        Some(Surface::new(reference))
+    } else { None };
+
+    let courbure = if mode==7 { crate::courbure::calculer(&a)? } else { Vec::new() };
+    let mut normales = vec![[0.0;3];a.vertices.len()];
+    let mut faces_initiales = Vec::new();
+    if amplitude!=0.0 || mode==2 {
+        for &face in &a.faces {
+            let [p,q,r] = face.map(|i| a.vertices[i]);
+            let n = normal(p,q,r);
+            for i in face {
+                for k in 0..3 { normales[i][k] += n[k]; }
+            }
+            if amplitude!=0.0 { faces_initiales.push(n); }
+        }
+    }
+    let mut valeurs = Vec::with_capacity(a.vertices.len());
+    let mut deforme = false;
+    for (i,p) in a.vertices.iter_mut().enumerate() {
+        let valeur = match (mode,&surface) {
+            (0,_) => longueur(sub(*p,centre)),
+            (1,_) => dot(sub(*p,centre),direction),
+            (2,_) => dot(unitaire(normales[i])?,direction).clamp(-1.0,1.0),
+            (3,Some(s)) => longueur(sub(*p,s.proche(*p))),
+            (4|6,_) => source[i],
+            (7,_) => courbure[i],
+            (5,Some(s)) => s.distance(*p),
+            _ => return Err("mode de champ invalide".into()),
+        };
+        if !valeur.is_finite() { return Err("évaluation du champ non finie ou budget de proximité dépassé".into()); }
+        let t = ((valeur-de)/(vers-de)).clamp(0.0,1.0);
+        let valeur = profiler(t,profil as u8,cycles).clamp(0.0,1.0);
+        let attenuation = masque.get(i).copied().unwrap_or(1.0);
+        let poids = valeur*attenuation;
+        valeurs.push(poids);
+        let distance = amplitude*if mode==6 { (valeur-cx)*attenuation } else { poids };
+        if distance!=0.0 {
+            let n = unitaire(normales[i])?;
+            let q: Point = std::array::from_fn(|k| p[k]+distance*n[k]);
+            if !q.iter().all(|x| x.abs()<=1e6) { return Err("sommet déformé hors limites".into()); }
+            deforme |= q!=*p;
+            *p = q;
+        }
+    }
+    if deforme {
+        for (i,(&face,initiale)) in a.faces.iter().zip(faces_initiales).enumerate() {
+            let [p,q,r] = face.map(|i| a.vertices[i]);
+            let n = normal(p,q,r);
+            if dot(n,n)<=0.0 || dot(n,initiale)<=0.0 {
+                return Err(format!("triangle {i} aplati ou retourné par le champ"));
+            }
+        }
+        crate::croisements::verifier(&a)?;
+    }
+    Ok((a,valeurs))
+}

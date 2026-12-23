@@ -1,0 +1,69 @@
+#![dialect(Rust)]
+
+use std::array::from_fn;
+
+type Point = [f64;3];
+
+fn dot(a: Point, b: Point) -> f64 {
+    a[0]*b[0]+a[1]*b[1]+a[2]*b[2]
+}
+
+fn cross(a: Point, b: Point) -> Point {
+    [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]]
+}
+
+fn repere(triangle: [Point;3], i: usize) -> Result<[Point;3],String> {
+    if i>=3 { return Err("indice de tangente hors limites".into()); }
+    if triangle.iter().flatten().any(|x| !(x.abs()<=1e6)) {
+        return Err("sommet non fini ou hors limites".into());
+    }
+    let arete = |j: usize| -> Point { from_fn(|k| triangle[j][k]-triangle[i][k]) };
+    let u = arete((i+1)%3);
+    let v = arete((i+2)%3);
+    // Le seuil d’aire suit la taille du triangle, même pour des coordonnées subnormales.
+    let echelle = u.iter().chain(&v).fold(0.0_f64,|m,x| m.max(x.abs()));
+    if echelle==0. { return Err("triangle dégénéré".into()); }
+    let u = u.map(|x| x/echelle);
+    let v = v.map(|x| x/echelle);
+    let n = cross(u,v);
+    let aire = dot(n,n).sqrt();
+    if aire<=64.*f64::EPSILON { return Err("triangle dégénéré ou quasi colinéaire".into()); }
+    let longueur = dot(u,u).sqrt();
+    let t = u.map(|x| x/longueur);
+    let lateral = cross(n.map(|x| x/aire),t);
+    let longueur = dot(lateral,lateral).sqrt();
+    let lateral = lateral.map(|x| x/longueur);
+    Ok([t,lateral,cross(t,lateral)])
+}
+
+fn ancre(triangle: [Point;3], poids: Point) -> Result<Point,String> {
+    let somme = poids.iter().sum::<f64>();
+    if poids.iter().any(|p| !(0.0..=1.0).contains(p)) || (somme-1.).abs()>1e-10 {
+        return Err("poids barycentriques invalides".into());
+    }
+    let [a,b,c] = poids.map(|x| x/somme);
+    Ok(from_fn(|k| a*triangle[0][k]+b*triangle[1][k]+c*triangle[2][k]))
+}
+
+pub fn calculer(a: [[f64;3];3], b: [[f64;3];3], pa: [f64;3], pb: [f64;3],
+                ia: usize, ib: usize, jeu: f64, torsion: f64) -> Result<[f64;12],String> {
+    if !(jeu.abs()<=1e6 && torsion.abs()<=36000.) {
+        return Err("jeu ou torsion non fini ou hors limites".into());
+    }
+    let source = repere(a,ia)?;
+    let [t,l,n] = repere(b,ib)?;
+    let origine = ancre(a,pa)?;
+    let cible = ancre(b,pb)?;
+    let (sin,cos) = (torsion%360.).to_radians().sin_cos();
+    let tangente: Point = from_fn(|k| cos*t[k]+sin*l[k]);
+    let normale = n.map(|x| -x);
+    let destination = [tangente,cross(normale,tangente),normale];
+
+    let mut m = [0.;12];
+    for i in 0..3 {
+        let ligne: Point = from_fn(|j| (0..3).map(|k| destination[k][i]*source[k][j]).sum());
+        m[3*i..3*i+3].copy_from_slice(&ligne);
+        m[9+i] = cible[i]+jeu*n[i]-dot(ligne,origine);
+    }
+    Ok(m)
+}

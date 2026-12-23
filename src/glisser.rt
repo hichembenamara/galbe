@@ -1,0 +1,49 @@
+#![dialect(Rust)]
+
+use crate::maillage::{self, dot, normal, sub, Point};
+use crate::mesh::Mesh;
+
+fn norme([x,y,z]: Point) -> f64 { x.hypot(y).hypot(z) }
+
+pub fn sommet(mut a: Mesh, de: usize, vers: usize, facteur: f64) -> Result<Mesh,String> {
+    if !(0.0 < facteur && facteur < 1.0) {
+        return Err("facteur de glissement strictement entre 0 et 1 attendu".into());
+    }
+    if de == vers || de >= a.vertices.len() || vers >= a.vertices.len() {
+        return Err("deux indices de sommets valides et distincts attendus".into());
+    }
+    maillage::verifier(&a,false)?;
+    if !a.faces.iter().any(|f| f.contains(&de) && f.contains(&vers)) {
+        return Err("sommets sans arête commune".into());
+    }
+    crate::croisements::verifier(&a)?;
+
+    let origine = a.vertices[de];
+    let delta = sub(a.vertices[vers],origine);
+    let arrivee = std::array::from_fn(|k| origine[k] + delta[k]*facteur);
+    if arrivee == origine {
+        return Err("déplacement non représentable".into());
+    }
+    for (i,&face) in a.faces.iter().enumerate().filter(|(_,f)| f.contains(&de)) {
+        let [a0,b0,c0] = face.map(|v| a.vertices[v]);
+        let [p,q,r] = face.map(|v| if v == de { arrivee } else { a.vertices[v] });
+        verifier_face(i,[a0,b0,c0],[p,q,r],"le glissement")?;
+    }
+    a.vertices[de] = arrivee;
+    maillage::verifier(&a,false)?;
+    crate::croisements::verifier(&a)?;
+    Ok(a)
+}
+
+pub fn verifier_face(i: usize, [a,b,c]: [Point;3], [p,q,r]: [Point;3], geste: &str) -> Result<(),String> {
+    let n = normal(p,q,r);
+    // Tester le plus petit sinus, indépendamment du premier coin de la face.
+    let (x,y,z) = (norme(sub(q,p)),norme(sub(r,p)),norme(sub(r,q)));
+    if norme(n) <= 1e-9 * (x*y).max(x*z).max(y*z) {
+        return Err(format!("triangle {i} aplati par {geste}"));
+    }
+    if dot(n,normal(a,b,c)) <= 0.0 {
+        return Err(format!("triangle {i} retourné par {geste}"));
+    }
+    Ok(())
+}

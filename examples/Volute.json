@@ -1,0 +1,16 @@
+{
+  "action":"construire",
+  "etapes":[
+    {"action":"fabriquer","nom":"Ruban","recette":"@ grille 9 3 84 20"},
+    {"action":"projeterUV","mode":"xy","objet":1},
+    {"action":"regler","objet":1,"rgb":[28,116,136],"metal":0.55,"rough":0.32,"p":[0,0,13],"pile":[
+      {"type":"solidifier","axe":"z","actif":true,"valeur":3,"constant":true},
+      {"type":"catmullClark","axe":"z","actif":true,"valeur":2,"attendu":52,
+       "plis":[0,10,18,26,34,42,50,58,70,78,84,90,96,102,108,114],
+       "poidsPlis":[0.1,0.2,0.25,0.3,0.35,0.4,0.45,0.5,0.5,0.45,0.4,0.35,0.3,0.25,0.2,0.1]},
+      {"type":"torsion","axe":"x","actif":true,"valeur":-60,"cles":[{"t":1,"valeur":120},{"t":2,"valeur":-60}]}
+    ]},
+    {"action":"matiere","objet":1,"faces":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15],"matiere":{"nom":"Cuivre","rgb":[224,117,44],"metal":0.65,"rough":0.28}},
+    {"action":"plateau","plateau":{"camera":{"nom":"Volute","position":[88,-135,79],"cible":[0,0,13],"focale":58,"capteur":36,"roulis":0}}}
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "action":"construire",
+  "etapes":[
+    {"action":"fabriquer","nom":"Bâti du compteur","recette":"@ extrude 5 -40 -17 -34 -23 34 -23 40 -17 40 17 34 23 -34 23 -40 17"},
+    {"action":"regler","objet":1,"rgb":[26,75,83],"metal":0.44,"rough":0.32},
+    {"action":"fabriquer","nom":"Paliers évasés","recette":"@ tour 48 0 5 10 5 10 6 8 7 6 7 6 10 0 10\n! deplacer -15 0 0\n! ligne 2 30 0 0"},
+    {"action":"regler","objet":2,"rgb":[189,201,192],"metal":0.66,"rough":0.31},
+    {"action":"fabriquer","nom":"Roue de comptage","recette":"@ pignon 22 1.5 4 5 3"},
+    {"action":"regler","objet":3,"p":[-15,0,12],"rgb":[226,158,66],"metal":0.65,"rough":0.29},
+    {"action":"fabriquer","nom":"Pignon de renvoi","recette":"@ pignon 18 1.5 4 5 3"},
+    {"action":"regler","objet":4,"p":[15,0,12],"r":[0,0,10],"rgb":[189,103,63],"metal":0.56,"rough":0.28},
+    {"action":"fabriquer","nom":"Aiguilles bleuies","recette":"@ extrude 1.4 -3.2 -1.6 8.8 -0.85 12 0 8.8 0.85 -3.2 1.6\n! deplacer -15 0 17\n! ligne 2 30 0 0"},
+    {"action":"regler","objet":5,"rgb":[24,65,84],"metal":0.56,"rough":0.26},
+    {"action":"fabriquer","nom":"Axes polis","recette":"@ tour 32 0 6 2.4 6 2.4 16.8 3.2 17 3.2 18.6 2.6 19.2 0 19.2\n! deplacer -15 0 0\n! ligne 2 30 0 0"},
+    {"action":"regler","objet":6,"rgb":[209,220,218],"metal":0.75,"rough":0.22},
+    {"action":"fabriquer","nom":"Graduations ivoire","recette":"@ extrude 0.55 -0.32 -2 0.32 -2 0.32 2 -0.32 2\n! deplacer -30 -17 5\n! ligne 21 3 0 0"},
+    {"action":"regler","objet":7,"rgb":[241,225,171],"metal":0.28,"rough":0.33},
+    {"action":"fabriquer","nom":"Fixations d’angle","recette":"@ tour 6 0 5 2.6 5 2.6 6.1 2.25 6.5 0 6.5\n! deplacer -34 -16 0\n! ligne 2 68 0 0\n! ligne 2 0 32 0"},
+    {"action":"regler","objet":8,"rgb":[201,213,218],"metal":0.8,"rough":0.24},
+    {"action":"plateau","plateau":{
+      "camera":{"nom":"Survol du compteur","position":[-73,-95,76],"cible":[-3,0,7],"focale":43,"capteur":36,"roulis":-5,
+        "cles":[{"t":0,"position":[-73,-95,76],"cible":[-3,0,7],"roulis":-5},{"t":1,"position":[0,-94,95],"cible":[0,0,8],"roulis":0},{"t":2,"position":[70,-85,91],"cible":[3,0,8],"roulis":6}]},
+      "lumieres":[{"type":"soleil","nom":"Verrière","position":[-50,-75,130],"cible":[0,0,5],"rgb":[255,235,210],"intensite":1000},{"type":"soleil","nom":"Contre-jour","position":[60,82,94],"cible":[0,0,6],"rgb":[182,220,255],"intensite":750}],
+      "environnement":{"rgb":[111,126,133],"intensite":0.5,"sol":true}
+    }}
+  ]
+}

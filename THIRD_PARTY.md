@@ -8,7 +8,13 @@ The noise function in `cinema/shaders/commun.glsl` adapts David Hoskins’s *Has
 
 The renderer uses two published mathematical recipes. [Jorge Jimenez’s interleaved gradient noise](https://www.iryoku.com/next-generation-post-processing-in-call-of-duty-advanced-warfare/) provides the dithering formula in `studio/image.cjs` and `studio/lumiere.js`. [Martin Roberts’s R₂ sequence](https://math.stackexchange.com/questions/2360055/combining-low-discrepancy-sets-to-produce-a-low-discrepancy-set) provides the sampling increments in `studio/lumiere.js`.
 
-The retained examples are Galbe recipes and test fixtures. The README image is rendered by Galbe from `examples/Turbine.json`. The examples include a synthetic studio panorama in `examples/Prisme.json` and a small RGB normal map in `examples/Orion.json`. The browser uses system fonts. The source copy contains no vendored font files, external models, runtime packages, Blender inventory, Blender manual text, or generated binaries. The retained command descriptions and examples in `studio/commandes.json` describe Galbe. The original Blender identifiers and mappings were removed.
+The retained examples are Galbe recipes and test fixtures. The README image is rendered by Galbe from `examples/Turbine.json`. The examples include a synthetic studio panorama in `examples/Prisme.json` and a small RGB normal map in `examples/Orion.json`. The browser uses system fonts. The source files include no vendored fonts, external models, Blender inventory or Blender manual text. The downloadable archive is a separate build, described below. The retained command descriptions and examples in `studio/commandes.json` describe Galbe. The original Blender identifiers and mappings were removed.
+
+## Portable download
+
+[Galbe-22ea1cb.zip](downloads/Galbe-22ea1cb.zip) contains the offline editors, three Node.js scripts, an example recipe and its editable scene. The WebAssembly embedded in the build uses the Rust 1.100.1 standard library. The archive includes the Rust copyright, MIT and Apache-2.0 texts and the standard library dependency notices under `docs/licenses/rust/`, alongside the Rattle and shader notices in `docs/licenses/`. Keep the notices with the files.
+
+Galbe rendered the frames of [the turbine animation](docs/turbine.mp4) from [the same recipe](examples/Turbine.json) as the still. FFmpeg encoded the silent H.264 video. No encoder is bundled.
 
 ## External tools and references
 
